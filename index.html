@@ -50,6 +50,7 @@
         <div class="relative flex flex-col items-center">
           <div id="portraitContainer" class="aoi-svg-wrapper"></div>
           <span id="moodBadge" class="mt-2 text-xs font-semibold px-3.5 py-1 rounded-full bg-rose-500/12 text-rose-500">Cheerful ✨</span>
+          <select id="quickPersonaSelect" class="persona-quick select-control mt-2" aria-label="Aoi's personality"></select>
         </div>
 
         <div class="text-left lg:text-center space-y-1.5 flex-1 lg:w-full">
@@ -328,17 +329,13 @@
       </div>
 
       <div class="tab-panel" id="tabAI">
-        <div class="setting-row">
-          <div class="setting-info">
-            <h4>Personality Preset</h4>
-            <p>Adjust how Aoi phrases her replies</p>
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between gap-3">
+            <h4 class="text-xs font-semibold">Personality</h4>
+            <span id="personaCurrentLabel" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-500/12 text-rose-500"></span>
           </div>
-          <select id="settingPersona" class="select-control">
-            <option value="balanced">Balanced</option>
-            <option value="sweet">Sweet &amp; Warm</option>
-            <option value="tsundere">Tsundere</option>
-            <option value="chill">Chill</option>
-          </select>
+          <div id="personaGrid" class="persona-grid" role="radiogroup" aria-label="Aoi's personality"></div>
+          <p id="personaPreview" class="text-[11.5px] text-[var(--text-muted)] leading-relaxed"></p>
         </div>
 
         <div class="setting-row">

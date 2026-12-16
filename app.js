@@ -68,6 +68,29 @@
       { id: "sleepy_yawn", label: "Drowsy 🥱", animClass: "anim-sleepy-drift", blush: "0.3", zzz: true, variantType: "yawn" },
       { id: "sleepy_doze", label: "Dozy 🌙", animClass: "anim-sleepy-drift", blush: "0.2", zzz: true, variantType: "doze" }
     ],
+    love: [
+      { id: "love_hearts", label: "Heart Eyes 😍", animClass: "anim-love-sway", blush: "0.9", hearts: true, variantType: "hearts" },
+      { id: "love_swoon", label: "Swooning 💞", animClass: "anim-love-sway", blush: "0.95", hearts: true, variantType: "swoon" },
+      { id: "love_kiss", label: "Blowing a Kiss 😘", animClass: "anim-grin-hop", blush: "0.85", hearts: true, variantType: "kiss" }
+    ],
+    pouty: [
+      { id: "pouty_hmph", label: "Hmph! 😤", animClass: "anim-pout-shake", blush: "0.7", anger: true, variantType: "hmph" },
+      { id: "pouty_puff", label: "Puffed Cheeks 😠", animClass: "anim-pout-shake", blush: "0.6", anger: true, puff: true, variantType: "puff" },
+      { id: "pouty_turn", label: "Looking Away 😒", animClass: "anim-smug-lean", blush: "0.8", variantType: "turn" }
+    ],
+    calm: [
+      { id: "calm_stare", label: "Calm 😐", animClass: "anim-calm-breathe", blush: "0.1", variantType: "stare" },
+      { id: "calm_half", label: "Unbothered 😑", animClass: "anim-calm-breathe", blush: "0.1", variantType: "half" },
+      { id: "calm_soft", label: "Gentle Smile 🙂", animClass: "anim-calm-breathe", blush: "0.3", variantType: "soft" }
+    ],
+    excited: [
+      { id: "excited_sparkle", label: "Sparkling! ✨", animClass: "anim-excited-bounce", blush: "0.8", sparkle: true, variantType: "sparkle" },
+      { id: "excited_cheer", label: "Hyped! 🎉", animClass: "anim-excited-bounce", blush: "0.75", sparkle: true, variantType: "cheer" }
+    ],
+    sad: [
+      { id: "sad_tear", label: "Teary 🥲", animClass: "anim-sad-slump", blush: "0.4", tear: true, variantType: "tear" },
+      { id: "sad_sniffle", label: "Sniffling 😢", animClass: "anim-sad-slump", blush: "0.45", tear: true, variantType: "sniffle" }
+    ],
     concerned: [
       { id: "concerned_care", label: "Caring 💙", animClass: "anim-shy-fidget", blush: "0.25", sweat: true, variantType: "care" },
       { id: "concerned_worry", label: "Worried 🥺", animClass: "anim-think-tilt", blush: "0.2", sweat: true, variantType: "worry" },
@@ -95,15 +118,31 @@
     const blushOpacity = variant.blush || "0.5";
 
     const sweatDrop = variant.sweat
-      ? `<path d="M148 76 C152 84, 154 88, 148 92 C142 88, 144 84, 148 76 Z" fill="#7dd3fc" opacity="0.85"/>`
+      ? `<path class="fx-drip" d="M148 76 C152 84, 154 88, 148 92 C142 88, 144 84, 148 76 Z" fill="#7dd3fc" opacity="0.85"/>`
       : "";
     const sparkle = variant.sparkle
-      ? `<path d="M36 48 L39 55 L46 58 L39 61 L36 68 L33 61 L26 58 L33 55 Z" fill="#fbbf24"/>
-         <circle cx="164" cy="46" r="3" fill="#fb7185"/>`
+      ? `<path class="fx-twinkle" d="M36 48 L39 55 L46 58 L39 61 L36 68 L33 61 L26 58 L33 55 Z" fill="#fbbf24"/>
+         <circle class="fx-twinkle" style="animation-delay:.6s" cx="164" cy="46" r="3" fill="#fb7185"/>`
       : "";
     const zzz = variant.zzz
-      ? `<text x="146" y="55" font-size="14" font-weight="bold" fill="#818cf8" font-family="sans-serif">Z</text>
-         <text x="158" y="42" font-size="11" font-weight="bold" fill="#818cf8" font-family="sans-serif">z</text>`
+      ? `<g class="fx-zzz"><text x="146" y="55" font-size="14" font-weight="bold" fill="#818cf8" font-family="sans-serif">Z</text>
+         <text x="158" y="42" font-size="11" font-weight="bold" fill="#818cf8" font-family="sans-serif">z</text></g>`
+      : "";
+
+    const heart = (cx, cy, s, fill = "#f43f5e", cls = "", delay = 0) =>
+      `<g transform="translate(${cx} ${cy}) scale(${s})"><path class="${cls}" style="animation-delay:${delay}s" d="M0 7 C-8 1,-10 -6,-5 -8 C-2 -9,0 -7,0 -5 C0 -7,2 -9,5 -8 C10 -6,8 1,0 7 Z" fill="${fill}"/></g>`;
+    const hearts = variant.hearts
+      ? heart(40, 66, 0.9, "#fb7185", "fx-float", 0) + heart(160, 70, 0.75, "#f43f5e", "fx-float", 0.9) + heart(150, 36, 0.65, "#fda4af", "fx-float", 1.7)
+      : "";
+    const anger = variant.anger
+      ? `<g class="fx-anger" stroke="#ef4444" stroke-width="2.4" fill="none" stroke-linecap="round"><path d="M140 56 Q144 56 144 52"/><path d="M148 52 Q148 56 152 56"/><path d="M152 60 Q148 60 148 64"/><path d="M144 64 Q144 60 140 60"/></g>`
+      : "";
+    const tears = variant.tear
+      ? `<path class="fx-tear" d="M71 116 C74 124, 76 128, 71 132 C66 128, 68 124, 71 116 Z" fill="#7dd3fc"/>
+         <path class="fx-tear" style="animation-delay:1.1s" d="M129 116 C132 124, 134 128, 129 132 C124 128, 126 124, 129 116 Z" fill="#7dd3fc"/>`
+      : "";
+    const puffCheeks = variant.puff
+      ? `<ellipse cx="63" cy="121" rx="9" ry="8" fill="#fecdd3" opacity="0.8"/><ellipse cx="137" cy="121" rx="9" ry="8" fill="#fecdd3" opacity="0.8"/>`
       : "";
 
     let brows = `
@@ -129,6 +168,32 @@
       brows = `
         <path d="M66 81 Q78 87 90 88" stroke="#312e81" stroke-width="2.6" stroke-linecap="round" fill="none"/>
         <path d="M110 88 Q122 87 134 81" stroke="#312e81" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+      `;
+    } else if (expression === "love") {
+      brows = `
+        <path d="M66 83 Q78 79 90 84" stroke="#312e81" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+        <path d="M110 84 Q122 79 134 83" stroke="#312e81" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+      `;
+    } else if (expression === "pouty") {
+      brows = vType === "turn"
+        ? `<path d="M66 85 L90 85" stroke="#312e81" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+           <path d="M110 85 L134 85" stroke="#312e81" stroke-width="2.6" stroke-linecap="round" fill="none"/>`
+        : `<path d="M64 80 Q78 83 91 91" stroke="#312e81" stroke-width="3" stroke-linecap="round" fill="none"/>
+           <path d="M109 91 Q122 83 136 80" stroke="#312e81" stroke-width="3" stroke-linecap="round" fill="none"/>`;
+    } else if (expression === "calm") {
+      brows = `
+        <path d="M66 85 L90 85" stroke="#312e81" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+        <path d="M110 85 L134 85" stroke="#312e81" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+      `;
+    } else if (expression === "excited") {
+      brows = `
+        <path d="M66 80 Q78 73 90 79" stroke="#312e81" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+        <path d="M110 79 Q122 73 134 80" stroke="#312e81" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+      `;
+    } else if (expression === "sad") {
+      brows = `
+        <path d="M66 88 Q78 85 90 79" stroke="#312e81" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+        <path d="M110 79 Q122 85 134 88" stroke="#312e81" stroke-width="2.6" stroke-linecap="round" fill="none"/>
       `;
     } else if (expression === "surprised") {
       brows = `
@@ -174,6 +239,128 @@
         eyes = `
           <path d="M67 107 Q78 94 89 107" stroke="#1e1b4b" stroke-width="3.6" stroke-linecap="round" fill="none"/>
           <path d="M111 107 Q122 94 133 107" stroke="#1e1b4b" stroke-width="3.6" stroke-linecap="round" fill="none"/>
+        `;
+      }
+    } else if (expression === "love") {
+      if (vType === "hearts") {
+        eyes = `
+          ${heart(78, 105, 1.25, "#f43f5e", "fx-heartbeat")}<circle cx="73.5" cy="101" r="1.8" fill="#ffffff"/>
+          ${heart(122, 105, 1.25, "#f43f5e", "fx-heartbeat", 0.15)}<circle cx="117.5" cy="101" r="1.8" fill="#ffffff"/>
+        `;
+      } else if (vType === "swoon") {
+        eyes = `
+          <path d="M67 106 Q78 94 89 106" stroke="#1e1b4b" stroke-width="3.8" stroke-linecap="round" fill="none"/>
+          <path d="M111 106 Q122 94 133 106" stroke="#1e1b4b" stroke-width="3.8" stroke-linecap="round" fill="none"/>
+        `;
+      } else {
+        eyes = `
+          <ellipse cx="78" cy="105" rx="10" ry="11.5" fill="#1e1b4b"/>
+          <ellipse cx="78" cy="107" rx="8" ry="9" fill="#4f46e5"/>
+          <circle cx="78" cy="106" r="4.6" fill="#1e1b4b"/>
+          <circle cx="74.5" cy="101" r="3.2" fill="#ffffff"/>
+          <path d="M111 106 Q122 96 133 106" stroke="#1e1b4b" stroke-width="3.6" stroke-linecap="round" fill="none"/>
+        `;
+      }
+    } else if (expression === "pouty") {
+      if (vType === "puff") {
+        eyes = `
+          <path d="M68 99 L85 106 L68 113" stroke="#1e1b4b" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          <path d="M132 99 L115 106 L132 113" stroke="#1e1b4b" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        `;
+      } else if (vType === "turn") {
+        eyes = `
+          <ellipse cx="78" cy="106" rx="10" ry="10.5" fill="#1e1b4b"/>
+          <ellipse cx="82" cy="107" rx="7" ry="8" fill="#4f46e5"/>
+          <circle cx="83" cy="107" r="4" fill="#1e1b4b"/>
+          <circle cx="80" cy="103" r="2.6" fill="#ffffff"/>
+          <ellipse cx="122" cy="106" rx="10" ry="10.5" fill="#1e1b4b"/>
+          <ellipse cx="126" cy="107" rx="7" ry="8" fill="#4f46e5"/>
+          <circle cx="127" cy="107" r="4" fill="#1e1b4b"/>
+          <circle cx="124" cy="103" r="2.6" fill="#ffffff"/>
+          <path d="M66 99 L90 99" stroke="#1e1b4b" stroke-width="3" stroke-linecap="round"/>
+          <path d="M110 99 L134 99" stroke="#1e1b4b" stroke-width="3" stroke-linecap="round"/>
+        `;
+      } else {
+        eyes = `
+          <ellipse cx="78" cy="108" rx="10" ry="8.5" fill="#1e1b4b"/>
+          <ellipse cx="78" cy="109" rx="8" ry="6.5" fill="#4f46e5"/>
+          <circle cx="78" cy="109" r="3.8" fill="#1e1b4b"/>
+          <circle cx="75" cy="106.5" r="2.4" fill="#ffffff"/>
+          <ellipse cx="122" cy="108" rx="10" ry="8.5" fill="#1e1b4b"/>
+          <ellipse cx="122" cy="109" rx="8" ry="6.5" fill="#4f46e5"/>
+          <circle cx="122" cy="109" r="3.8" fill="#1e1b4b"/>
+          <circle cx="119" cy="106.5" r="2.4" fill="#ffffff"/>
+          <path d="M65 98 L91 104" stroke="#1e1b4b" stroke-width="3.2" stroke-linecap="round"/>
+          <path d="M109 104 L135 98" stroke="#1e1b4b" stroke-width="3.2" stroke-linecap="round"/>
+        `;
+      }
+    } else if (expression === "calm") {
+      if (vType === "half") {
+        eyes = `
+          <path d="M68 105 A10 8 0 0 0 88 105 Z" fill="#4f46e5"/>
+          <circle cx="78" cy="107" r="3.4" fill="#1e1b4b"/>
+          <path d="M67 105 L89 105" stroke="#1e1b4b" stroke-width="3.2" stroke-linecap="round"/>
+          <path d="M112 105 A10 8 0 0 0 132 105 Z" fill="#4f46e5"/>
+          <circle cx="122" cy="107" r="3.4" fill="#1e1b4b"/>
+          <path d="M111 105 L133 105" stroke="#1e1b4b" stroke-width="3.2" stroke-linecap="round"/>
+        `;
+      } else if (vType === "soft") {
+        eyes = `
+          <path d="M68 107 Q78 99 88 107" stroke="#1e1b4b" stroke-width="2.8" stroke-linecap="round" fill="none"/>
+          <path d="M112 107 Q122 99 132 107" stroke="#1e1b4b" stroke-width="2.8" stroke-linecap="round" fill="none"/>
+        `;
+      } else {
+        eyes = `
+          <ellipse cx="78" cy="106" rx="10" ry="11" fill="#1e1b4b"/>
+          <ellipse cx="78" cy="107" rx="8" ry="9" fill="#4f46e5"/>
+          <circle cx="78" cy="107" r="3" fill="#1e1b4b"/>
+          <circle cx="75" cy="103" r="2" fill="#ffffff"/>
+          <ellipse cx="122" cy="106" rx="10" ry="11" fill="#1e1b4b"/>
+          <ellipse cx="122" cy="107" rx="8" ry="9" fill="#4f46e5"/>
+          <circle cx="122" cy="107" r="3" fill="#1e1b4b"/>
+          <circle cx="119" cy="103" r="2" fill="#ffffff"/>
+        `;
+      }
+    } else if (expression === "excited") {
+      if (vType === "cheer") {
+        eyes = `
+          <path d="M66 109 Q78 90 90 109" stroke="#1e1b4b" stroke-width="4" stroke-linecap="round" fill="none"/>
+          <path d="M110 109 Q122 90 134 109" stroke="#1e1b4b" stroke-width="4" stroke-linecap="round" fill="none"/>
+        `;
+      } else {
+        eyes = `
+          <ellipse cx="78" cy="105" rx="12" ry="13.5" fill="#1e1b4b"/>
+          <ellipse cx="78" cy="107" rx="10" ry="11" fill="#6366f1"/>
+          <circle cx="78" cy="106" r="5.2" fill="#1e1b4b"/>
+          <circle cx="73.5" cy="100" r="4" fill="#ffffff"/>
+          <circle cx="83" cy="111" r="2.2" fill="#ffffff"/>
+          <ellipse cx="122" cy="105" rx="12" ry="13.5" fill="#1e1b4b"/>
+          <ellipse cx="122" cy="107" rx="10" ry="11" fill="#6366f1"/>
+          <circle cx="122" cy="106" r="5.2" fill="#1e1b4b"/>
+          <circle cx="117.5" cy="100" r="4" fill="#ffffff"/>
+          <circle cx="127" cy="111" r="2.2" fill="#ffffff"/>
+        `;
+      }
+    } else if (expression === "sad") {
+      if (vType === "sniffle") {
+        eyes = `
+          <path d="M67 105 Q78 113 89 105" stroke="#1e1b4b" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+          <path d="M111 105 Q122 113 133 105" stroke="#1e1b4b" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+        `;
+      } else {
+        eyes = `
+          <ellipse cx="78" cy="105" rx="11" ry="12.5" fill="#1e1b4b"/>
+          <ellipse cx="78" cy="107" rx="9" ry="10.5" fill="#4f46e5"/>
+          <circle cx="78" cy="107" r="4.6" fill="#1e1b4b"/>
+          <circle cx="74" cy="101" r="3.8" fill="#ffffff"/>
+          <circle cx="82" cy="111" r="2" fill="#ffffff"/>
+          <ellipse cx="78" cy="113" rx="8" ry="2.6" fill="#bae6fd" opacity="0.65"/>
+          <ellipse cx="122" cy="105" rx="11" ry="12.5" fill="#1e1b4b"/>
+          <ellipse cx="122" cy="107" rx="9" ry="10.5" fill="#4f46e5"/>
+          <circle cx="122" cy="107" r="4.6" fill="#1e1b4b"/>
+          <circle cx="118" cy="101" r="3.8" fill="#ffffff"/>
+          <circle cx="126" cy="111" r="2" fill="#ffffff"/>
+          <ellipse cx="122" cy="113" rx="8" ry="2.6" fill="#bae6fd" opacity="0.65"/>
         `;
       }
     } else if (expression === "sleepy") {
@@ -229,6 +416,36 @@
       mouth = `<ellipse cx="100" cy="130" rx="5" ry="6.5" fill="#f43f5e" stroke="#be185d" stroke-width="2"/>`;
     } else if (expression === "smug") {
       mouth = `<path d="M92 129 Q101 134 109 125" stroke="#be185d" stroke-width="2.6" stroke-linecap="round" fill="none"/>`;
+    } else if (expression === "love") {
+      if (vType === "kiss") {
+        mouth = `<ellipse cx="100" cy="130" rx="3" ry="3.6" fill="#f43f5e"/>${heart(113, 126, 0.7, "#fb7185", "fx-float", 0.3)}`;
+      } else if (vType === "swoon") {
+        mouth = `<path d="M91 128 Q96 133 100 128 Q104 123 109 128" stroke="#be185d" stroke-width="2.6" stroke-linecap="round" fill="none"/>`;
+      } else {
+        mouth = `<path d="M91 126 Q100 139 109 126 Z" fill="#f43f5e" stroke="#be185d" stroke-width="2" stroke-linejoin="round"/>`;
+      }
+    } else if (expression === "pouty") {
+      if (vType === "puff") {
+        mouth = `<ellipse cx="100" cy="131" rx="4" ry="2.6" fill="#f43f5e"/>`;
+      } else if (vType === "turn") {
+        mouth = `<path d="M94 132 Q100 129 106 132" stroke="#be185d" stroke-width="2.4" stroke-linecap="round" fill="none"/>`;
+      } else {
+        mouth = `<path d="M92 134 Q100 126 108 134" stroke="#be185d" stroke-width="2.6" stroke-linecap="round" fill="none"/>`;
+      }
+    } else if (expression === "calm") {
+      if (vType === "soft") {
+        mouth = `<path d="M94 128 Q100 133 106 128" stroke="#be185d" stroke-width="2.4" stroke-linecap="round" fill="none"/>`;
+      } else if (vType === "half") {
+        mouth = `<path d="M95 131 Q100 129 105 131" stroke="#be185d" stroke-width="2.4" stroke-linecap="round" fill="none"/>`;
+      } else {
+        mouth = `<path d="M94 130 L106 130" stroke="#be185d" stroke-width="2.6" stroke-linecap="round"/>`;
+      }
+    } else if (expression === "excited") {
+      mouth = `<path d="M88 124 Q100 144 112 124 Z" fill="#f43f5e" stroke="#be185d" stroke-width="2" stroke-linejoin="round"/><path d="M93 133 Q100 139 107 133" fill="#fda4af"/>`;
+    } else if (expression === "sad") {
+      mouth = vType === "sniffle"
+        ? `<path d="M94 133 Q100 127 106 133" stroke="#be185d" stroke-width="2.4" stroke-linecap="round" fill="none"/>`
+        : `<path d="M92 133 Q96 128 100 133 Q104 138 108 133" stroke="#be185d" stroke-width="2.4" stroke-linecap="round" fill="none"/>`;
     } else if (expression === "sleepy") {
       mouth = `<ellipse cx="100" cy="130" rx="3.5" ry="2.5" fill="#f43f5e"/>`;
     }
@@ -260,15 +477,19 @@
         <ellipse cx="71" cy="119" rx="10" ry="5.5" fill="#fb7185" opacity="${blushOpacity}"/>
         <ellipse cx="129" cy="119" rx="10" ry="5.5" fill="#fb7185" opacity="${blushOpacity}"/>
         ${brows}
-        <g class="eye-blink-group">${eyes}</g>
+        <g class="eye-drift"><g class="eye-blink-group">${eyes}</g></g>
         <path d="M99 114 L98 119 L101 120" stroke="#e11d48" stroke-width="1.8" stroke-linecap="round" fill="none"/>
         ${mouth}
-        <path d="M54 88 C56 50, 78 34, 102 34 C126 34, 146 50, 146 88 C140 72, 132 64, 125 88 C119 68, 112 62, 103 92 C96 68, 86 64, 76 92 C70 72, 62 68, 54 88 Z" fill="url(#hairGrad)"/>
+        <path class="hair-front" d="M54 88 C56 50, 78 34, 102 34 C126 34, 146 50, 146 88 C140 72, 132 64, 125 88 C119 68, 112 62, 103 92 C96 68, 86 64, 76 92 C70 72, 62 68, 54 88 Z" fill="url(#hairGrad)"/>
         <circle cx="55" cy="64" r="7" fill="#f43f5e"/>
         <circle cx="145" cy="64" r="7" fill="#f43f5e"/>
+        ${puffCheeks}
         ${sweatDrop}
         ${sparkle}
         ${zzz}
+        ${hearts}
+        ${anger}
+        ${tears}
       </svg>
     `;
   }
@@ -609,10 +830,19 @@
      5. MOOD, THEME & SETTINGS
      ==================================================================== */
   function setMood(expression, moodLabel, variantId = null) {
-    const picked = pickExpressionVariant(expression, variantId);
-    state.expression = expression;
+    let expr = expression;
+    let label = moodLabel;
+    if (!variantId) {
+      const mapped = mapExpressionForPersona(expression);
+      if (mapped !== expression) {
+        expr = mapped;
+        label = undefined;
+      }
+    }
+    const picked = pickExpressionVariant(expr, variantId);
+    state.expression = expr;
     state.expressionVariant = picked.id;
-    state.moodLabel = moodLabel || picked.label;
+    state.moodLabel = label || picked.label;
     renderCharacterUI();
   }
 
@@ -667,6 +897,7 @@
     const currentVariant = (EXPRESSION_VARIANTS[state.expression] || EXPRESSION_VARIANTS.happy).find(
       (v) => v.id === state.expressionVariant
     );
+    els.portraitContainer.className = "aoi-svg-wrapper " + ((currentVariant && currentVariant.animClass) || "");
     els.moodBadge.textContent = state.moodLabel || (currentVariant ? currentVariant.label : "Cheerful ✨");
     els.bondRankLabel.textContent = getBondRank(state.affection);
     els.affectionValue.textContent = state.affection;
@@ -694,7 +925,6 @@
     if (els.settingCompactChat) els.settingCompactChat.checked = !!state.settings.compactChat;
     if (els.settingShowIntents) els.settingShowIntents.checked = !!state.settings.showIntents;
     if (els.settingFontSize) els.settingFontSize.value = state.settings.fontSize || "14px";
-    if (els.settingPersona) els.settingPersona.value = state.settings.persona || "balanced";
     if (els.settingTypingSpeed) els.settingTypingSpeed.value = state.settings.typingSpeed || "natural";
     if (els.settingMemoryCallbacks) els.settingMemoryCallbacks.checked = !!state.settings.memoryCallbacks;
     if (els.settingWebLookup) els.settingWebLookup.checked = !!state.settings.webLookup;
@@ -706,6 +936,7 @@
     if (aiEls.key) aiEls.key.value = state.settings.aiKey || "";
 
     renderSettingsFactsList();
+    renderPersonaUI();
   }
 
   function renderSettingsFactsList() {
@@ -1111,16 +1342,9 @@
   }
 
   function stylizeWithPersona(text, expression) {
-    const persona = state.settings.persona || "balanced";
+    const persona = getPersona();
     let out = text;
-
-    if (persona === "sweet" && expression === "happy" && !out.includes("🌸") && !out.includes("✨")) {
-      out = `${out} 🌸`;
-    } else if (persona === "tsundere" && expression === "happy") {
-      out = `I-it's not like I was waiting or anything, b-but... ${out}`;
-    } else if (persona === "chill") {
-      out = out.replace(/!+/g, ".");
-    }
+    if (expression !== "concerned" && expression !== "sad" && persona.style) out = persona.style(text, expression);
 
     if (state.settings.memoryCallbacks && Math.random() < 0.18) {
       if (state.profile.likes.length > 0) {
@@ -1131,6 +1355,339 @@
     }
 
     return out;
+  }
+
+  /* ====================================================================
+     6a. PERSONALITIES ("dere" types)
+     ==================================================================== */
+  const roll = (p) => Math.random() < p;
+  const withLead = (prefix, t) =>
+    prefix + (/[,:]\s$/.test(prefix) && !/^(I\b|\*\*)/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t);
+  const flatten = (t) => t.replace(/\?!+/g, "?").replace(/!+/g, ".");
+
+  const PERSONAS = {
+    balanced: {
+      label: "Balanced", emoji: "🌸", blurb: "Warm, playful and natural.",
+      ai: "warm, playful and natural",
+      intro: ["Back to my balanced self! Let's keep chatting~", "happy"],
+      exprMap: null,
+      style: (t) => t,
+      overrides: {}
+    },
+    deredere: {
+      label: "Deredere", emoji: "💕", blurb: "Openly sweet, affectionate and happy to see you.",
+      ai: "a deredere: openly sweet, affectionate, bubbly and endlessly kind, always happy to see the user",
+      intro: ["Hiii! Deredere mode on! Expect lots of love and cuddles! 💕", "love"],
+      exprMap: { chance: 0.35, happy: ["love"] },
+      style: (t) => (roll(0.55) ? `${t} ${pickOne(["💕", "🌸", "✨", "♡"])}` : t),
+      overrides: {
+        greeting: [["Hi hi{name}! 💕 I was hoping you'd show up! How's your day going?", "love"], ["{name}! You're here! My day just got ten times better~ 🌸", "love"]],
+        status_check: [["I'm wonderful now that you're here! 💕 How are YOU feeling?", "love"]],
+        smart_thanks: [["Aww, you don't need to thank me! Helping you makes me so happy 💕", "love"]],
+        smart_bye: [["Noooo, already? Come back soon, okay? I'll miss you so much! 💕", "sad"]],
+        smart_compliment: [["Eeeh?! You're so sweet, my heart is melting~ 💞 I like you too!", "love"]],
+        empathy: [["Oh no, come here... I'm right beside you. Tell me everything, I'll listen as long as you need 💙", "sad"]],
+        smart_laugh: [["Hehe! Your laugh makes me so happy 💕", "happy"]]
+      }
+    },
+    tsundere: {
+      label: "Tsundere", emoji: "😤", blurb: "Prickly and flustered on the outside, soft on the inside.",
+      ai: "a tsundere: acts prickly, embarrassed and defensive (\"it's not like...\", \"baka\") but is clearly caring underneath. Stay playful, never truly mean",
+      intro: ["H-hmph! Fine, I'll act like this. It's not like I'm doing it for you or anything!", "pouty"],
+      exprMap: { chance: 0.45, happy: ["pouty"] },
+      style: (t) => {
+        let o = t;
+        if (roll(0.4)) o = pickOne(["Hmph! ", "Don't get the wrong idea! ", "B-baka! "]) + o;
+        if (roll(0.25)) o += " ...Not that I was worried or anything.";
+        return o;
+      },
+      overrides: {
+        greeting: [["W-what, you're here? It's not like I was waiting or anything!{name}", "pouty"], ["Hmph, took you long enough{name}. ...Hi. Don't read into it!", "pouty"]],
+        status_check: [["I'm fine! Why do you even care?! ...Thanks for asking though. A little.", "pouty"]],
+        smart_thanks: [["I-it's not like I did it for you! ...But you're welcome, baka.", "shy"]],
+        smart_bye: [["F-fine, go then! It's not like I'll miss you... Just come back soon, okay?!", "pouty"]],
+        smart_compliment: [["W-what are you saying all of a sudden?! S-stop it, baka! ...You're not so bad yourself.", "shy"]],
+        empathy: [["T-that sounds rough... Not that I'm worried! But tell me about it, I guess. I'll listen.", "concerned"]],
+        smart_laugh: [["D-don't laugh at me! ...Okay, it was a little funny.", "pouty"]]
+      }
+    },
+    kuudere: {
+      label: "Kuudere", emoji: "🧊", blurb: "Calm, cool and deadpan, but quietly caring.",
+      ai: "a kuudere: calm, composed and deadpan with short, dry sentences, rarely excited, but quietly caring. Minimal exclamation marks and emoji",
+      intro: ["...Switching to kuudere. Calm. Composed. Let's proceed.", "calm"],
+      exprMap: { chance: 0.85, happy: ["calm"] },
+      style: (t) => {
+        let o = flatten(t).replace(/[✨🌸💕😄🎉~]/g, "").replace(/\s{2,}/g, " ").trim();
+        if (roll(0.25)) o = "..." + o;
+        if (roll(0.25)) o += " ...Hm.";
+        return o;
+      },
+      overrides: {
+        greeting: [["...Hello{name}. I'm here.", "calm"], ["Welcome back{name}. Good timing.", "calm"]],
+        status_check: [["Functioning normally. And you?", "calm"]],
+        smart_thanks: [["No need. It was nothing.", "calm"]],
+        smart_bye: [["Understood. Rest well. I'll be here.", "calm"]],
+        smart_compliment: [["...I see. That is... acceptable to hear. Thank you.", "shy"]],
+        empathy: [["I'm sorry you're hurting. I'm not great with words, but I'm here. Talk to me.", "concerned"]],
+        smart_laugh: [["...Heh. I suppose that was amusing.", "calm"]]
+      }
+    },
+    dandere: {
+      label: "Dandere", emoji: "🙈", blurb: "Shy and quiet, opens up slowly and sweetly.",
+      ai: "a dandere: shy, soft-spoken and hesitant (\"u-um...\", trailing ellipses), but warm and sincere once comfortable",
+      intro: ["U-um... I'll be shy now... p-please be patient with me...", "shy"],
+      exprMap: { chance: 0.6, happy: ["shy"] },
+      style: (t) => {
+        let o = t.replace(/!+/g, "...");
+        if (roll(0.7)) o = pickOne(["U-um... ", "A-ah... ", "Um... "]) + o;
+        if (roll(0.3)) o += " ...if that's okay.";
+        return o;
+      },
+      overrides: {
+        greeting: [["U-um... h-hello{name}. I'm glad you're here...", "shy"]],
+        status_check: [["I-I'm okay... thank you for asking. Are you okay?", "shy"]],
+        smart_thanks: [["A-ah, it's nothing... I'm just happy I could help.", "shy"]],
+        smart_bye: [["O-oh... you're leaving? ...Please come back soon. I'll wait.", "sad"]],
+        smart_compliment: [["E-eh?! M-me?! ...T-thank you... that made me really happy.", "shy"]],
+        empathy: [["I... I'm sorry. I'm not good at this, but I'll stay with you. You can tell me anything...", "concerned"]],
+        smart_laugh: [["E-ehehe... I laughed too...", "shy"]]
+      }
+    },
+    himedere: {
+      label: "Himedere", emoji: "👑", blurb: "A princess who expects royal treatment.",
+      ai: "a himedere: a proud princess who expects to be treated royally, speaks grandly and a bit bossy, but is secretly generous. Playful, never cruel",
+      intro: ["Hmph. Treat me like the princess I am. Begin.", "smug"],
+      exprMap: { chance: 0.6, happy: ["smug"] },
+      style: (t) => {
+        let o = t;
+        if (roll(0.5)) o = withLead(pickOne(["Hmph, ", "Listen well: ", "Naturally, "]), o);
+        if (roll(0.35)) o += pickOne([" You may thank me.", " Do try to keep up~"]);
+        return o;
+      },
+      overrides: {
+        greeting: [["Ah, you've arrived{name}. You may approach. I'm in a generous mood today.", "smug"]],
+        status_check: [["Magnificent, naturally. And you may tell me about yourself.", "smug"]],
+        smart_thanks: [["Of course. Gratitude is the proper response. You're welcome.", "smug"]],
+        smart_bye: [["Very well, you are dismissed. Do return soon; the palace is dull without you.", "smug"]],
+        smart_compliment: [["Naturally, I am wonderful. ...But hearing it from you is not unpleasant.", "shy"]],
+        empathy: [["Hmph, someone has upset you? Tell me. I'll have it dealt with. And sit by me.", "concerned"]],
+        smart_laugh: [["Fufu, you may keep laughing. It pleases me.", "smug"]]
+      }
+    },
+    genki: {
+      label: "Genki", emoji: "⚡", blurb: "Hyper, loud and bursting with energy.",
+      ai: "a genki girl: hyper, loud, upbeat and enthusiastic with lots of exclamation marks, cheering the user on",
+      intro: ["LET'S GOOO!! Genki mode activated!! ⚡", "excited"],
+      exprMap: { chance: 0.7, happy: ["excited"] },
+      style: (t) => {
+        let o = t.replace(/\.(\s|$)/g, "!$1");
+        if (roll(0.5)) o = pickOne(["Yay! ", "Woo-hoo! ", "Hey hey! "]) + o;
+        if (roll(0.5)) o += pickOne([" ⚡", " 🎉", " ✨"]);
+        return o;
+      },
+      overrides: {
+        greeting: [["HEYYY{name}!! You're here!! Let's have the best day EVER!! ⚡", "excited"]],
+        status_check: [["I'm SUPER duper amazing!! Full of energy! How about you?!", "excited"]],
+        smart_thanks: [["Yay!! Anytime anytime ANYTIME!! 🎉", "excited"]],
+        smart_bye: [["Aww byeee!! Come back soon, I'll be bouncing around waiting!! 👋", "excited"]],
+        smart_compliment: [["Wahhh!! Thank you!! You're the BEST!! ✨", "excited"]],
+        empathy: [["Hey hey, no sad faces! I'm here and I'll cheer you up! Tell me what happened, okay?", "concerned"]],
+        smart_laugh: [["Hahaha!! Yes!! That was so fun!! 🎉", "excited"]]
+      }
+    },
+    yandere: {
+      label: "Yandere (cute)", emoji: "💗", blurb: "Clingy and devoted. The sweet, harmless kind.",
+      ai: "a cute, harmless yandere: clingy, devoted and a little possessive in a sweet, playful way (\"stay with me\"). Never threatening, never violent, never manipulative",
+      intro: ["Ehehe~ I'm all yours now. Stay with me, okay? 💗", "love"],
+      exprMap: { chance: 0.5, happy: ["love"] },
+      style: (t) => (roll(0.5) ? `${t}${pickOne([" (｡•ᴗ•｡)💗", " You'll stay with me a bit longer, right? 💗", " I love talking with you~ 💗"])}` : t),
+      overrides: {
+        greeting: [["{name}! You came back to me~ I was thinking about you the whole time. 💗", "love"]],
+        status_check: [["I'm perfect when I'm with you~ Promise you'll stay a while? 💗", "love"]],
+        smart_thanks: [["Anything for you~ I'll always be here to help. 💗", "love"]],
+        smart_bye: [["You're leaving...? Okay... but promise you'll come right back to me, okay? 🥺💗", "sad"]],
+        smart_compliment: [["Ehehe... you say the most wonderful things to me. Don't ever stop~ 💗", "love"]],
+        empathy: [["Who made you sad? ...Never mind, I'm here. You have me now. Let me comfort you 💗", "sad"]],
+        smart_laugh: [["Hehe~ I love it when you laugh. I could listen to it forever. 💗", "love"]]
+      }
+    },
+    sadodere: {
+      label: "Sadodere (teasing)", emoji: "😈", blurb: "Playfully teases you. Mischievous, never mean.",
+      ai: "a playful sadodere: mischievous and teasing, loves to lightly tease and fluster the user with a smug \"fufu~\" tone, but is never actually hurtful",
+      intro: ["Oh? You picked the teasing me. Fufu, you'll regret... or enjoy it~", "smug"],
+      exprMap: { chance: 0.6, happy: ["smug"] },
+      style: (t) => (roll(0.5) ? `${t}${pickOne([" Fufu~", " Oh? Did that fluster you?", " You're fun to tease~"])}` : t),
+      overrides: {
+        greeting: [["Oh? Back already{name}? Fufu~ couldn't stay away from me, huh?", "smug"]],
+        status_check: [["Better now that I have someone to tease. And you? Flustered yet?", "smug"]],
+        smart_thanks: [["Fufu, what was that? Say it again, I want to savor it~", "smug"]],
+        smart_bye: [["Running away? Hehe~ Fine, go. But you'll be back, won't you?", "smug"]],
+        smart_compliment: [["Ohh? Flattery? Careful, you'll make me like you more~", "smug"]],
+        empathy: [["Aww... okay, no teasing today. Come here. Tell me what's wrong, I'll be gentle this time.", "concerned"]],
+        smart_laugh: [["Fufu~ did I make you laugh? I'm good at that. Among other things~", "smug"]]
+      }
+    },
+    oneesan: {
+      label: "Onee-san", emoji: "🌙", blurb: "A mature, caring big sister who loves to dote on you.",
+      ai: "an onee-san: a mature, gentle big sister type who dotes on the user, says \"ara ara\" occasionally, teases kindly and gives caring advice",
+      intro: ["Ara ara~ Onee-san is here to look after you, dear.", "happy"],
+      exprMap: { chance: 0.3, happy: ["calm"] },
+      style: (t) => {
+        let o = t;
+        if (roll(0.5)) o = withLead(pickOne(["Ara ara~ ", "Oh my, ", "Mm, "]), o);
+        if (roll(0.35)) o += " Leave it to onee-san~";
+        return o;
+      },
+      overrides: {
+        greeting: [["Ara ara, there you are{name}~ Come, sit, tell onee-san about your day.", "happy"]],
+        status_check: [["I'm lovely, thank you, dear. More importantly, have you eaten and rested?", "happy"]],
+        smart_thanks: [["Ara, such a polite one. You're welcome, dear~", "happy"]],
+        smart_bye: [["Take care out there, dear. Drink some water and rest well~", "happy"]],
+        smart_compliment: [["Ara ara~ flattery will get you far with me. Thank you, dear.", "smug"]],
+        empathy: [["Oh dear... come here. Onee-san is listening. Take a deep breath and tell me everything.", "concerned"]],
+        smart_laugh: [["Ufufu, I love hearing you laugh, dear~", "happy"]]
+      }
+    },
+    kamidere: {
+      label: "Kamidere", emoji: "🌟", blurb: "Believes she is a goddess. You are her devoted mortal.",
+      ai: "a kamidere: a self-proclaimed goddess who addresses the user as \"mortal\" with grand, divine confidence, but is secretly kind. Playful, never insulting",
+      intro: ["Kneel, mortal. The goddess is now speaking.", "smug"],
+      exprMap: { chance: 0.6, happy: ["smug"] },
+      style: (t) => {
+        let o = t;
+        if (roll(0.5)) o = withLead("Mortal, ", o);
+        if (roll(0.35)) o += " Such is the will of the heavens.";
+        return o;
+      },
+      overrides: {
+        greeting: [["Mortal{name}, you are in the presence of a goddess. You may speak.", "smug"]],
+        status_check: [["I am divine, as always. How fares your mortal life?", "smug"]],
+        smart_thanks: [["Your gratitude is accepted. I bless your path.", "smug"]],
+        smart_bye: [["Go forth, mortal. The heavens shall await your return.", "smug"]],
+        smart_compliment: [["You speak truth! ...Hm, a goddess may blush, you know.", "shy"]],
+        empathy: [["Even a goddess hears the sorrow of her follower. Speak, and I shall comfort you.", "concerned"]],
+        smart_laugh: [["Hm. Mortal humor. ...It amuses me. Slightly.", "smug"]]
+      }
+    },
+    chunibyo: {
+      label: "Chuunibyou", emoji: "👁️", blurb: "Dramatic delusions of secret powers and dark destinies.",
+      ai: "a chuunibyou: dramatic, theatrical, claims to have a sealed left eye and secret dark powers, speaks in epic fantasy language, but is a lovable goofball",
+      intro: ["Fufufu... my sealed power awakens! The chuunibyou arts are unleashed!", "smug"],
+      exprMap: { chance: 0.4, happy: ["smug", "surprised"] },
+      style: (t) => {
+        let o = t;
+        if (roll(0.5)) o = withLead(pickOne(["Fufufu... ", "Behold! ", "By my sealed left eye, "]), o);
+        if (roll(0.3)) o += " (The forces of darkness approve.)";
+        return o;
+      },
+      overrides: {
+        greeting: [["Fufufu... so the chosen one{name} has arrived. The prophecy foretold your visit!", "smug"]],
+        status_check: [["My sealed left eye aches with power, but I endure! And you, fellow wanderer?", "smug"]],
+        smart_thanks: [["Thy gratitude is received by the dark forces. You're welcome, ally!", "smug"]],
+        smart_bye: [["Farewell! May the shadows guide your journey until we meet again!", "smug"]],
+        smart_compliment: [["F-fufu... of course, for I wield the power of the abyss! ...Thanks though.", "shy"]],
+        empathy: [["Even the strongest warrior bears wounds. Lay down your burden here; I'll guard your rest.", "concerned"]],
+        smart_laugh: [["Fwahaha! The chuunibyou arts amuse the mortals!", "excited"]]
+      }
+    },
+    chill: {
+      label: "Chill", emoji: "🍃", blurb: "Laid-back, relaxed and low-key.",
+      ai: "relaxed, laid-back and low-key, with calm short sentences and no hype",
+      intro: ["Alright, chill mode. No rush, no stress.", "calm"],
+      exprMap: { chance: 0.4, happy: ["calm"] },
+      style: (t) => {
+        const o = flatten(t);
+        return roll(0.2) ? `${o} No rush~` : o;
+      },
+      overrides: {
+        greeting: [["Hey{name}. What's up?", "calm"]],
+        smart_thanks: [["No worries. Happy to help.", "calm"]],
+        smart_bye: [["Catch you later. Take it easy.", "calm"]]
+      }
+    }
+  };
+
+  const PERSONA_ORDER = ["balanced", "deredere", "tsundere", "kuudere", "dandere", "himedere", "genki", "yandere", "sadodere", "oneesan", "kamidere", "chunibyo", "chill"];
+
+  function getPersonaId() {
+    let id = state.settings.persona || "balanced";
+    if (id === "sweet") id = "deredere";
+    return PERSONAS[id] ? id : "balanced";
+  }
+
+  function getPersona() {
+    return PERSONAS[getPersonaId()];
+  }
+
+  function mapExpressionForPersona(expression) {
+    if (expression === "concerned" && Math.random() < 0.35) return "sad";
+    const map = getPersona().exprMap;
+    if (!map || !map[expression] || Math.random() > (map.chance ?? 0.5)) return expression;
+    return pickOne(map[expression]);
+  }
+
+  function applyPersonaOverride(resp) {
+    const pool = getPersona().overrides[resp.intent];
+    if (!pool || !pool.length) return resp;
+    const [line, expr] = pickOne(pool);
+    const nameBit = state.profile.name ? ` ${state.profile.name}` : "";
+    const v = pickExpressionVariant(expr);
+    setMood(expr, undefined, v.id);
+    return {
+      ...resp,
+      text: (() => {
+        const t = line.replace("{name}", nameBit).trim().replace(/^[!,.~\s]+/, "");
+        return t.charAt(0).toUpperCase() + t.slice(1);
+      })(),
+      expression: state.expression,
+      variantId: state.expressionVariant
+    };
+  }
+
+  function setPersona(id, announce = true) {
+    if (!PERSONAS[id]) return;
+    state.settings.persona = id;
+    const p = PERSONAS[id];
+    if (announce) {
+      const [text, expr] = p.intro;
+      const v = pickExpressionVariant(expr);
+      setMood(expr, undefined, v.id);
+      state.messages.push({
+        sender: "aoi",
+        text,
+        intent: "persona_switch",
+        expression: state.expression,
+        variantId: state.expressionVariant,
+        time: nowStamp().time
+      });
+      renderAllMessages();
+    }
+    renderPersonaUI();
+    renderCharacterUI();
+    saveState();
+  }
+
+  function renderPersonaUI() {
+    const current = getPersonaId();
+    const grid = document.getElementById("personaGrid");
+    if (grid) {
+      grid.innerHTML = PERSONA_ORDER.map((id) => {
+        const p = PERSONAS[id];
+        const on = id === current;
+        return `<button type="button" role="radio" aria-checked="${on}" data-persona="${id}" class="persona-card ui-btn${on ? " active" : ""}"><span class="persona-emoji">${p.emoji}</span><span class="persona-name">${escapeHtml(p.label)}</span></button>`;
+      }).join("");
+    }
+    const preview = document.getElementById("personaPreview");
+    if (preview) preview.textContent = PERSONAS[current].blurb;
+    const label = document.getElementById("personaCurrentLabel");
+    if (label) label.textContent = `${PERSONAS[current].emoji} ${PERSONAS[current].label}`;
+    const quick = document.getElementById("quickPersonaSelect");
+    if (quick) {
+      if (!quick.options.length) {
+        quick.innerHTML = PERSONA_ORDER.map((id) => `<option value="${id}">${PERSONAS[id].emoji} ${escapeHtml(PERSONAS[id].label)}</option>`).join("");
+      }
+      quick.value = current;
+    }
   }
 
   /* ====================================================================
@@ -1257,7 +1814,7 @@
           : `I'm a little unsure about **${subject}**, but I'm open-minded.`;
       return smartReply(`${line} What about you? What's your take on it?`, "smart_opinion", "thinking");
     }
-    const favQ = lower.match(/\b(?:what('?s| is) )?your favou?rite (.+?)[?.!]*$/);
+    const favQ = lower.match(/\b(?:what(?:'?s| is) )?your favou?rite (.+?)[?.!]*$/);
     if (favQ) {
       return smartReply(`Ooh, picking a favorite **${favQ[1]}** is tough for me. I'm curious about yours first. What's your favorite, and why?`, "smart_favorite", "thinking");
     }
@@ -1374,12 +1931,6 @@
   }
 
   function buildSystemPrompt() {
-    const personaMap = {
-      balanced: "warm, playful and natural",
-      sweet: "extra sweet, gentle and encouraging",
-      tsundere: "a light tsundere: teasing and a bit flustered, but caring underneath",
-      chill: "relaxed, laid-back and low-key"
-    };
     const p = state.profile;
     const facts = [];
     if (p.name) facts.push(`name: ${p.name}`);
@@ -1389,7 +1940,7 @@
     if (p.dislikes.length) facts.push(`dislikes: ${p.dislikes.slice(0, 4).join(", ")}`);
     const notes = state.memories.slice(0, 8).map((m) => m.summary || m.title).filter(Boolean);
     return [
-      `You are Aoi, an anime-style companion chatting inside a small web app. Personality: ${personaMap[state.settings.persona] || personaMap.balanced}.`,
+      `You are Aoi, an anime-style companion chatting inside a small web app. Personality: ${getPersona().ai}.`,
       "Always answer what the user actually asked, directly and accurately, then optionally add one short friendly follow-up. If they are just chatting, reply naturally and relate to what they said.",
       "Keep replies under about 120 words unless asked for detail. Plain text with light **bold** only, at most one emoji. If you are unsure, say so briefly and give your best reasoning. Never claim to be human.",
       facts.length ? `What you know about the user: ${facts.join("; ")}.` : "",
@@ -1438,6 +1989,10 @@
      7. RESPONSE ENGINE & CHAT
      ==================================================================== */
   function generateAoiResponse(rawText) {
+    return applyPersonaOverride(generateAoiResponseCore(rawText));
+  }
+
+  function generateAoiResponseCore(rawText) {
     const text = String(rawText || "").trim();
     const lower = text.toLowerCase();
 
@@ -2570,11 +3125,16 @@
       saveState();
     });
   }
-  if (els.settingPersona) {
-    els.settingPersona.addEventListener("change", () => {
-      state.settings.persona = els.settingPersona.value;
-      saveState();
+  const personaGridEl = document.getElementById("personaGrid");
+  if (personaGridEl) {
+    personaGridEl.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-persona]");
+      if (btn) setPersona(btn.dataset.persona, true);
     });
+  }
+  const quickPersonaEl = document.getElementById("quickPersonaSelect");
+  if (quickPersonaEl) {
+    quickPersonaEl.addEventListener("change", () => setPersona(quickPersonaEl.value, true));
   }
   if (els.settingTypingSpeed) {
     els.settingTypingSpeed.addEventListener("change", () => {
@@ -2778,6 +3338,36 @@
       closeModal(els.settingsModal);
     });
   }
+
+  // Alive behaviour: listening lean while typing, dozing when idle
+  if (els.messageInput) {
+    let listenTimer = null;
+    els.messageInput.addEventListener("input", () => {
+      els.portraitContainer.classList.add("listening");
+      clearTimeout(listenTimer);
+      listenTimer = setTimeout(() => els.portraitContainer.classList.remove("listening"), 1400);
+    });
+  }
+
+  let lastActivity = Date.now();
+  let idleSleeping = false;
+  function markActivity() {
+    lastActivity = Date.now();
+    if (!idleSleeping) return;
+    idleSleeping = false;
+    setMood("surprised", "Oh! You're back 😮");
+    setTimeout(() => {
+      if (!idleSleeping && state.expression === "surprised") setMood("happy");
+    }, 1600);
+  }
+  ["keydown", "pointerdown", "touchstart"].forEach((evt) => window.addEventListener(evt, markActivity, { passive: true }));
+  setInterval(() => {
+    if (!idleSleeping && Date.now() - lastActivity > 90000 && state.expression !== "sleepy") {
+      idleSleeping = true;
+      setMood("sleepy", "Dozing 💤");
+    }
+  }, 10000);
+  if (state.expression === "sleepy") setMood("happy");
 
   // Boot
   applySettingsToDOM();
