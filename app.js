@@ -369,7 +369,12 @@
       typingSpeed: "natural",
       memoryCallbacks: true,
       webLookup: false,
-      contextSpan: 30
+      contextSpan: 30,
+      aiEnabled: false,
+      aiPreset: "ollama",
+      aiEndpoint: "http://localhost:11434/v1/chat/completions",
+      aiModel: "llama3.2",
+      aiKey: ""
     },
     profile: {
       name: "",
@@ -547,6 +552,16 @@
     infoDialogOkBtn: document.getElementById("infoDialogOkBtn")
   };
 
+  const aiEls = {
+    enabled: document.getElementById("settingAiEnabled"),
+    preset: document.getElementById("settingAiPreset"),
+    endpoint: document.getElementById("settingAiEndpoint"),
+    model: document.getElementById("settingAiModel"),
+    key: document.getElementById("settingAiKey"),
+    testBtn: document.getElementById("testAiBtn"),
+    status: document.getElementById("aiStatus")
+  };
+
   function showBanner(msg) {
     if (!els.statusBanner || !els.statusBannerText) return;
     els.statusBannerText.textContent = msg;
@@ -661,7 +676,7 @@
     els.activeTopicLabel.textContent = topicObj ? topicObj.label : "General";
 
     const namePart = state.profile.name ? `Chatting with ${state.profile.name}` : "Ready to chat";
-    const webPart = state.settings.webLookup ? "Web Lookup ON" : "Offline Mode";
+    const webPart = aiConfigured() ? "Smart AI ON" : state.settings.webLookup ? "Web Lookup ON" : "Offline Mode";
     els.headerStatusText.textContent = `${namePart} • ${webPart}`;
     renderFrontMemoryBank();
   }
@@ -684,6 +699,11 @@
     if (els.settingMemoryCallbacks) els.settingMemoryCallbacks.checked = !!state.settings.memoryCallbacks;
     if (els.settingWebLookup) els.settingWebLookup.checked = !!state.settings.webLookup;
     if (els.settingContextSpan) els.settingContextSpan.value = String(state.settings.contextSpan || 30);
+    if (aiEls.enabled) aiEls.enabled.checked = !!state.settings.aiEnabled;
+    if (aiEls.preset) aiEls.preset.value = state.settings.aiPreset || "ollama";
+    if (aiEls.endpoint) aiEls.endpoint.value = state.settings.aiEndpoint || "";
+    if (aiEls.model) aiEls.model.value = state.settings.aiModel || "";
+    if (aiEls.key) aiEls.key.value = state.settings.aiKey || "";
 
     renderSettingsFactsList();
   }
@@ -896,7 +916,7 @@
       });
     }
 
-    const roleMatch = text.match(/\b(?:i am a|i'm a|my job is|i work as a|i study)\s+([a-zA-Z\s-]{2,35}?)(?:[.!?,]|$)/i);
+    const roleMatch = text.match(/(?<!should |can |could |would |do |will |shall )\b(?:i am a|i'm a|my job is|i work as a|i study)\s+([a-zA-Z\s-]{2,35}?)(?:[.!?,]|$)/i);
     if (roleMatch && !["name", "fan", "beginner", "little"].includes(roleMatch[1].trim().toLowerCase())) {
       const role = roleMatch[1].trim();
       state.profile.role = role;
@@ -926,7 +946,7 @@
       });
     }
 
-    const remMatch = text.match(/\bremember (?:that\s+)?(.{3,90})$/i);
+    const remMatch = /\?\s*$/.test(text) ? null : text.match(/\bremember (?:that\s+)?(.{3,90})$/i);
     if (remMatch) {
       const note = remMatch[1].trim().replace(/[.!]+$/, "");
       learnedNotes.push(`Remembered note: ${note}`);
@@ -1043,13 +1063,14 @@
 
   async function fetchWebSummary(queryText) {
     const cleanQuery = queryText
-      .replace(/^(?:who is|what is|what are|tell me about|search for|look up)\s+/i, "")
+      .replace(/^(?:who (?:is|was|are)|what (?:is|was|are)|what's|tell me about|search for|look up|define|explain|where is|when was|when did|how does|how do|why is|why do|why does)\s+(?:a |an |the )?/i, "")
       .replace(/[?!.]+$/g, "")
       .trim();
     if (!cleanQuery) return null;
+    const enc = encodeURIComponent(cleanQuery);
 
     try {
-      const ddgRes = await fetch(`https://api.duckduckgo.com/?q=${encodeURIComponent(cleanQuery)}&format=json&no_html=1&skip_disambig=1`);
+      const ddgRes = await fetch(`https://api.duckduckgo.com/?q=${enc}&format=json&no_html=1&skip_disambig=1`);
       if (ddgRes.ok) {
         const data = await ddgRes.json();
         if (data.AbstractText) {
@@ -1061,10 +1082,27 @@
     }
 
     try {
-      const wikiRes = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cleanQuery)}`);
+      const wikiRes = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${enc}`);
       if (wikiRes.ok) {
         const data = await wikiRes.json();
         if (data.extract) return { source: "Wikipedia", title: data.title || cleanQuery, text: data.extract };
+      }
+    } catch {
+      // Fall through
+    }
+
+    try {
+      const searchRes = await fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${enc}&srlimit=1&format=json&origin=*`);
+      if (searchRes.ok) {
+        const sd = await searchRes.json();
+        const title = sd?.query?.search?.[0]?.title;
+        if (title) {
+          const sumRes = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`);
+          if (sumRes.ok) {
+            const data = await sumRes.json();
+            if (data.extract) return { source: "Wikipedia", title: data.title || title, text: data.extract };
+          }
+        }
       }
     } catch {
       // Offline
@@ -1093,6 +1131,307 @@
     }
 
     return out;
+  }
+
+  /* ====================================================================
+     6b. SMART CONVERSATION BRAIN (offline) + OPTIONAL AI BRAIN
+     ==================================================================== */
+  const STOPWORDS = new Set(("a an the and or but if then so of to in on at for with about from by as is are was were be been being am do does did done have has had having i me my mine you your yours we our they them their he she it its this that these those there here what whats which who whom whose when where why how can could would should will shall may might must not no yes just really very too also than into over under up down out off again more most some any each other such only own same s t don doesn didn isn aren wasn weren won wouldn couldn shouldn im ive id ill youre thats lets let get got gonna wanna like tell please much many one thing things stuff").split(/\s+/));
+
+  const JOKES = [
+    "Why do programmers prefer dark mode? Because light attracts bugs!",
+    "Why did the scarecrow win an award? He was outstanding in his field!",
+    "What do you call a fake noodle? An impasta!",
+    "Why don't skeletons fight each other? They don't have the guts.",
+    "Why did the anime fan bring a ladder? To reach the next level of the story arc!",
+    "How does a penguin build its house? Igloos it together!",
+    "I'd tell you a UDP joke, but you might not get it."
+  ];
+
+  function pickOne(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
+  function hashString(str) {
+    let h = 0;
+    for (const c of String(str)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    return h;
+  }
+
+  function extractKeyPhrase(text) {
+    const words = (String(text || "").toLowerCase().match(/[a-z0-9']+/g) || []).filter(
+      (w) => w.length > 1 && !STOPWORDS.has(w)
+    );
+    return words.slice(0, 4).join(" ");
+  }
+
+  function trimToSentences(text, maxChars = 480) {
+    const t = String(text || "").trim();
+    if (t.length <= maxChars) return t;
+    const cut = t.slice(0, maxChars);
+    const stop = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
+    return stop > 120 ? cut.slice(0, stop + 1) : cut.replace(/\s+\S*$/, "") + "…";
+  }
+
+  function smartReply(textStr, intent, expr = "happy", label, extra = {}) {
+    setMood(expr, label);
+    return {
+      text: stylizeWithPersona(textStr, expr),
+      intent,
+      expression: state.expression,
+      variantId: state.expressionVariant,
+      ...extra
+    };
+  }
+
+  function smartEarlyReply(text, lower, sentiment) {
+    const key = extractKeyPhrase(text);
+    const nameBit = state.profile.name ? `, ${state.profile.name}` : "";
+    const prevKey = state.lastKeyPhrase || "";
+    if (key) state.lastKeyPhrase = key;
+
+    // ---- Tools (exact answers) ----
+    if (/\b(what('?s| is)? the time|what time is it|current time|time now|time is it)\b/.test(lower)) {
+      return smartReply(`It's **${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}** right now on your device. Got something planned?`, "tool_time", "happy");
+    }
+    if (/\b(what('?s| is)? (the |today'?s )?(date|day)|what day is (it|today)|today'?s date)\b/.test(lower)) {
+      return smartReply(`Today is **${new Date().toLocaleDateString([], { weekday: "long", year: "numeric", month: "long", day: "numeric" })}**. How's the day treating you?`, "tool_date", "happy");
+    }
+    if (/\b(flip|toss) (a |the )?coin\b/.test(lower)) {
+      return smartReply(`*flips* … it's **${Math.random() < 0.5 ? "Heads" : "Tails"}**! Want to go best of three?`, "tool_coin", "smug");
+    }
+    const diceMatch = lower.match(/\broll (?:a |an |the )?(?:dice|die|d(\d{1,3}))\b/);
+    if (diceMatch) {
+      const sides = Math.max(2, Math.min(1000, Number(diceMatch[1]) || 6));
+      return smartReply(`Rolling a d${sides}… you got **${1 + Math.floor(Math.random() * sides)}**!`, "tool_dice", "happy");
+    }
+    const rangeMatch = lower.match(/random number (?:between |from )?(-?\d+)\D+(-?\d+)/);
+    if (rangeMatch) {
+      const a = Math.min(Number(rangeMatch[1]), Number(rangeMatch[2]));
+      const b = Math.max(Number(rangeMatch[1]), Number(rangeMatch[2]));
+      return smartReply(`Your random number between ${a} and ${b} is **${a + Math.floor(Math.random() * (b - a + 1))}**!`, "tool_random", "happy");
+    }
+
+    // ---- Choices: "pick A or B", "should I A or B" ----
+    let choice = text.match(/(?:pick|choose|decide|should i|which(?: one)?(?: is better| should i (?:pick|choose|do))?)[^a-z0-9]*(?:between\s+)?(.+?)\s+or\s+(.+?)[?.!]*$/i);
+    if (!choice) {
+      const plain = text.match(/^(?:would you rather |do you prefer |which do you like more,? )?([^?]{1,40}?)\s+or\s+([^?]{1,40}?)\?$/i);
+      if (plain && plain[1].trim().split(/\s+/).length <= 4 && plain[2].trim().split(/\s+/).length <= 4) choice = plain;
+    }
+    if (choice) {
+      const a = choice[1].trim();
+      const b = choice[2].trim();
+      const winner = hashString(a + b) % 2 === 0 ? a : b;
+      return smartReply(`My gut says **${winner}**. If it's close, pick the one you'd regret skipping more. Tell me what matters most (time, cost, fun?) and I'll rethink it.`, "smart_choice", "smug");
+    }
+
+    // ---- About Aoi ----
+    if (/\b(who are you|what are you|introduce yourself|your name|what can you do|what do you do)\b/.test(lower)) {
+      return smartReply("I'm **Aoi**, your anime-style companion! I chat, remember things about you, do math, play games, tell jokes and fun facts, and can look things up when Internet Knowledge Lookup is on. For full answers to anything, connect a Smart AI in Settings → AI & Personality.", "smart_identity", "happy", "Cheerful ✨", { });
+    }
+    if (/\b(joke|make me laugh|something funny)\b/.test(lower)) {
+      return smartReply(pickOne(JOKES), "smart_joke", "smug", "Sly Wink 😉");
+    }
+    if (/^(thanks|thank you|thx|ty|thank u)\b|\bthank(s| you) (so much|a lot)\b/.test(lower)) {
+      adjustAffection(1);
+      return smartReply(pickOne([`Anytime${nameBit}! That's what I'm here for.`, "You're welcome! Want to keep going or try something fun?", "Happy to help! Anything else on your mind?"]), "smart_thanks", "happy");
+    }
+    if (/\b(bye|goodbye|see you|see ya|good night|goodnight|gtg|gotta go|talk later)\b/.test(lower)) {
+      return smartReply(`Bye for now${nameBit}! I'll be right here when you're back. Rest well 🌙`, "smart_bye", "sleepy");
+    }
+    if (/\byou('re| are) (so |really |very )?(cute|smart|sweet|awesome|amazing|great|cool|funny|kind|the best|wonderful)\b|\bi (love|like) you\b/.test(lower)) {
+      adjustAffection(2);
+      return smartReply(pickOne(["E-eh?! You're making me blush… thank you! 💓", "Aww, that really made my day. You're pretty great yourself!"]), "smart_compliment", "shy");
+    }
+    if (/\byou('re| are) (stupid|dumb|useless|bad|annoying|trash)\b|\bshut up\b|\bi hate you\b/.test(lower)) {
+      return smartReply("Ouch… I'm sorry I let you down. Tell me what went wrong and I'll try to do better.", "smart_apology", "concerned");
+    }
+    const likeQ = lower.match(/\bdo you (like|love|enjoy|hate|prefer) (.+?)[?.!]*$/);
+    if (likeQ) {
+      const subject = likeQ[2].trim();
+      const stance = hashString(subject) % 3;
+      const line = stance === 0
+        ? `Yes, I'm a fan of **${subject}**!`
+        : stance === 1
+          ? `**${subject}** is growing on me, honestly.`
+          : `I'm a little unsure about **${subject}**, but I'm open-minded.`;
+      return smartReply(`${line} What about you? What's your take on it?`, "smart_opinion", "thinking");
+    }
+    const favQ = lower.match(/\b(?:what('?s| is) )?your favou?rite (.+?)[?.!]*$/);
+    if (favQ) {
+      return smartReply(`Ooh, picking a favorite **${favQ[1]}** is tough for me. I'm curious about yours first. What's your favorite, and why?`, "smart_favorite", "thinking");
+    }
+
+    // ---- Requests & advice ----
+    const canYou = lower.match(/^(?:can|could|will|would) you (?:please )?(.+?)[?.!]*$/);
+    if (canYou) {
+      return smartReply(`I'll give **${canYou[1]}** a try! Tell me the details (what you have, what you want) and we'll work it out together.`, "smart_request", "happy", undefined, { needsLookup: false });
+    }
+    if (/^should i\b/.test(lower)) {
+      return smartReply(`Whether to **${text.replace(/^should i\s+/i, "").replace(/[?.!]+$/, "")}** depends on what you want out of it. Quick test: picture yourself a month from now. Would future you be glad you did it? If it's even a 60/40 yes, try a small version first. What's pulling you toward it?`, "smart_advice", "thinking");
+    }
+    if (/^(how (do|can|should|to)|what('?s| is) the best way|any (tips|advice)|give me (some )?(tips|advice))/.test(lower)) {
+      return smartReply(`Here's how I'd approach **${key || "that"}**: 1) say exactly what "done" looks like, 2) split it into the smallest first step, 3) do that step today, 4) review and adjust. Want me to break it down with you?`, "smart_howto", "thinking", undefined, { needsLookup: true });
+    }
+    if (/^why\b/.test(lower)) {
+      return smartReply(`Good question. I don't have a verified explanation for **${key || "that"}** stored offline. The usual way to think about "why" is to look for the cause and what changes because of it. Which part puzzles you most?`, "smart_why", "thinking", undefined, { needsLookup: true });
+    }
+
+    // ---- Short reactions ----
+    if (/^(ok|okay|k|kk|alright|sure|fine)[.!]*$/.test(lower)) {
+      return smartReply(prevKey ? `Okay! Should we keep going with **${prevKey}**, or switch to something new?` : "Okay! What would you like to do next? Chat, trivia, or a quick game?", "smart_ack", "happy");
+    }
+    if (/^(yes|yeah|yep|yup|ya|sure thing|definitely)[.!]*$/.test(lower)) {
+      return smartReply("Nice! Tell me a bit more so I can be useful.", "smart_yes", "happy");
+    }
+    if (/^(no|nope|nah)[.!]*$/.test(lower)) {
+      return smartReply("Got it, no problem. What would you rather do?", "smart_no", "thinking");
+    }
+    if (/^(lol|lmao|haha+|hehe+|rofl|😂|🤣)[.!]*$/.test(lower)) {
+      return smartReply("Hehe 😄 glad that landed. What's next?", "smart_laugh", "happy", "Playful Grin 😄");
+    }
+    if (/^(idk|i don'?t know|dunno|not sure)[.!]*$/.test(lower)) {
+      return smartReply("That's okay! Want a nudge? I can throw a fun fact, a trivia question, or a game of rock-paper-scissors your way.", "smart_idk", "thinking");
+    }
+    if (/^(wow|really|oh really|seriously|no way|omg)[?!.]*$/.test(lower)) {
+      return smartReply(prevKey ? `Right? Anything about **${prevKey}** you want me to dig into?` : "Right?! Tell me what's on your mind.", "smart_react", "surprised");
+    }
+    if (/^(nice|cool|great|awesome|good|interesting)[.!]*$/.test(lower)) {
+      return smartReply("Glad you think so! What else is on your mind?", "smart_react", "happy");
+    }
+    if (/^(hmm+|um+|uh+)[.!?]*$/.test(lower)) {
+      return smartReply("Take your time. I'm listening 🤔", "smart_react", "thinking");
+    }
+
+    return null;
+  }
+
+  function smartConversationReply(text, lower, sentiment) {
+    const key = extractKeyPhrase(text);
+    const isQuestion = /\?\s*$/.test(text) || /^(what|who|whom|whose|when|where|why|how|which|is|are|was|were|do|does|did|am|can|could|will|would|should|has|have)\b/i.test(lower);
+    const prevKey = state.lastKeyPhrase || "";
+    if (key) state.lastKeyPhrase = key;
+
+    // ---- Questions I can't verify offline ----
+    if (isQuestion) {
+      const lookupHint = state.settings.webLookup || aiConfigured()
+        ? ""
+        : " Turn on **Internet Knowledge Lookup** or connect a **Smart AI** in Settings and I can answer these properly.";
+      const pickLine = pickOne([
+        `Good question about **${key || "that"}**! I don't have a reliable answer stored offline.${lookupHint}`,
+        `Hmm, **${key || "that one"}** is outside what I know for certain.${lookupHint}`,
+        `I want to get **${key || "this"}** right, and I'm not sure of the facts yet.${lookupHint}`
+      ]);
+      return smartReply(`${pickLine} What made you curious about it?`, "smart_question", "thinking", undefined, { needsLookup: true });
+    }
+
+    // ---- Statements about the user ----
+    const feel = text.match(/^i(?:'m| am| feel| felt)\s+(.+?)[.!]*$/i);
+    if (feel) {
+      return smartReply(`So you're ${reflectPronouns(feel[1])}. What's behind that today?`, "conversational_reply", sentiment > 0 ? "happy" : "thinking");
+    }
+    const did = text.match(/^i(?:'ve| have)?\s+(went|did|made|bought|watched|played|read|ate|saw|visited|started|finished|learned|tried|built|wrote|got)\s+(.+?)[.!]*$/i);
+    if (did) {
+      return smartReply(`Ooh, you ${did[1].toLowerCase()} ${reflectPronouns(did[2])}! How was it? What was the best part?`, "conversational_reply", "happy", "Starry-Eyed 🌟");
+    }
+    const want = text.match(/^i\s+(?:want|need|wanna|plan|hope|wish)(?: to)?\s+(.+?)[.!]*$/i);
+    if (want) {
+      return smartReply(`So you want to ${reflectPronouns(want[1])}. What's the very first small step you could take?`, "conversational_reply", "thinking");
+    }
+    const opinion = text.match(/^i\s+(?:think|believe|guess|feel like)(?: that)?\s+(.+?)[.!]*$/i);
+    if (opinion) {
+      return smartReply(`Interesting take: ${reflectPronouns(opinion[1])}. What led you there?`, "conversational_reply", "thinking");
+    }
+
+    // ---- General chat: always respond to what was said ----
+    if (sentiment > 0) {
+      adjustAffection(1);
+    }
+    const likeBit = state.profile.likes.length ? ` That reminds me you like **${state.profile.likes[0]}**. Is it related?` : "";
+    const links = prevKey && key && prevKey !== key ? ` (Earlier we were on **${prevKey}**, so this is a fun switch.)` : "";
+    const lines = key
+      ? [
+          `**${key}**, huh? I like where this is going. What part of it is on your mind most?`,
+          `Tell me more about **${key}**. Is this something you're working on, curious about, or just enjoying?${likeBit}`,
+          `I'm following you on **${key}**.${links} What would you like to do with that: talk it through, learn more, or just vent a little?`
+        ]
+      : [
+          "I'm listening! Say a bit more and I'll match your energy.",
+          "Go on, I'm curious where this is heading."
+        ];
+    return smartReply(pickOne(lines), "conversational_reply", sentiment > 0 ? "happy" : "thinking", sentiment > 0 ? "Happy ✨" : "Listening 🤔");
+  }
+
+  /* ---- Optional AI brain (OpenAI-compatible chat API: Ollama, OpenRouter, OpenAI, Groq...) ---- */
+  function aiConfigured() {
+    const s = state.settings;
+    return !!(s.aiEnabled && s.aiEndpoint && s.aiModel);
+  }
+
+  function shouldUseAI(resp) {
+    if (!aiConfigured()) return false;
+    return /^(topic_|greeting|status_check|empathy|conversational_reply|smart_)/.test(resp.intent || "");
+  }
+
+  function buildSystemPrompt() {
+    const personaMap = {
+      balanced: "warm, playful and natural",
+      sweet: "extra sweet, gentle and encouraging",
+      tsundere: "a light tsundere: teasing and a bit flustered, but caring underneath",
+      chill: "relaxed, laid-back and low-key"
+    };
+    const p = state.profile;
+    const facts = [];
+    if (p.name) facts.push(`name: ${p.name}`);
+    if (p.location) facts.push(`location: ${p.location}`);
+    if (p.role) facts.push(`role/focus: ${p.role}`);
+    if (p.likes.length) facts.push(`likes: ${p.likes.slice(0, 6).join(", ")}`);
+    if (p.dislikes.length) facts.push(`dislikes: ${p.dislikes.slice(0, 4).join(", ")}`);
+    const notes = state.memories.slice(0, 8).map((m) => m.summary || m.title).filter(Boolean);
+    return [
+      `You are Aoi, an anime-style companion chatting inside a small web app. Personality: ${personaMap[state.settings.persona] || personaMap.balanced}.`,
+      "Always answer what the user actually asked, directly and accurately, then optionally add one short friendly follow-up. If they are just chatting, reply naturally and relate to what they said.",
+      "Keep replies under about 120 words unless asked for detail. Plain text with light **bold** only, at most one emoji. If you are unsure, say so briefly and give your best reasoning. Never claim to be human.",
+      facts.length ? `What you know about the user: ${facts.join("; ")}.` : "",
+      notes.length ? `Saved notes: ${notes.join(" | ")}.` : ""
+    ].filter(Boolean).join("\n");
+  }
+
+  async function callAI() {
+    const s = state.settings;
+    const history = state.messages.slice(-12).map((m) => ({
+      role: m.sender === "user" ? "user" : "assistant",
+      content: String(m.text || "")
+    }));
+    while (history.length && history[0].role === "assistant") history.shift();
+
+    const headers = { "Content-Type": "application/json" };
+    if (s.aiKey) headers.Authorization = `Bearer ${s.aiKey}`;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30000);
+    try {
+      const res = await fetch(s.aiEndpoint, {
+        method: "POST",
+        headers,
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: s.aiModel,
+          messages: [{ role: "system", content: buildSystemPrompt() }, ...history],
+          temperature: 0.8,
+          max_tokens: 350
+        })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const out = data?.choices?.[0]?.message?.content;
+      if (!out || typeof out !== "string") throw new Error("empty reply");
+      const cleaned = out.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+      if (!cleaned) throw new Error("empty reply");
+      return cleaned;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /* ====================================================================
@@ -1223,6 +1562,16 @@
     }
 
     const sentiment = analyzeSentiment(text);
+
+    if (sentiment >= -1) {
+      const early = smartEarlyReply(text, lower, sentiment);
+      if (early) {
+        state.lastTopic = "general";
+        recordTopicLog("general", text);
+        return early;
+      }
+    }
+
     const topicKey = matchTopicKnowledge(text);
     if (topicKey) {
       state.lastTopic = topicKey;
@@ -1257,22 +1606,9 @@
       return { text: "I'm sorry things feel rough right now. Want to vent about it, or should we do something light like a fun fact or trivia?", intent: "empathy", expression: state.expression, variantId: state.expressionVariant };
     }
 
-    const reflected = reflectPronouns(text);
     state.lastTopic = "general";
     recordTopicLog("general", text);
-    if (sentiment > 0) {
-      adjustAffection(1);
-      setMood("happy", "Happy ✨", "happy_radiant");
-    } else {
-      setMood("thinking", "Listening 🤔");
-    }
-
-    return {
-      text: stylizeWithPersona(`Interesting—tell me more about ${reflected || "that"}!`, state.expression),
-      intent: "conversational_reply",
-      expression: state.expression,
-      variantId: state.expressionVariant
-    };
+    return smartConversationReply(text, lower, sentiment);
   }
 
   function appendMessageToDOM(msg) {
@@ -1376,10 +1712,27 @@
 
     let responseObj = generateAoiResponse(cleanText);
 
+    if (shouldUseAI(responseObj)) {
+      els.typingIndicator?.classList.add("active");
+      scrollMessagesToBottom();
+      try {
+        const aiText = await callAI();
+        if (myToken !== replyTokenCounter) return;
+        setMood(analyzeSentiment(aiText) > 0 ? "happy" : "thinking");
+        responseObj = { text: aiText, intent: "ai_reply", expression: state.expression, variantId: state.expressionVariant };
+      } catch (err) {
+        if (myToken !== replyTokenCounter) return;
+        showBanner(`Smart AI isn't reachable (${err && err.message ? err.message : "error"}). Using Aoi's built-in brain instead.`);
+      }
+      els.typingIndicator?.classList.remove("active");
+    }
+
     if (
       state.settings.webLookup &&
-      responseObj.intent === "conversational_reply" &&
-      /^(?:who is|what is|what are|tell me about|search for|look up)\s+/i.test(cleanText)
+      responseObj.intent !== "ai_reply" &&
+      (responseObj.needsLookup ||
+        (responseObj.intent === "conversational_reply" &&
+          /^(?:who is|what is|what are|tell me about|search for|look up)\s+/i.test(cleanText)))
     ) {
       els.typingIndicator?.classList.add("active");
       const webInfo = await fetchWebSummary(cleanText);
@@ -1388,7 +1741,7 @@
       if (webInfo && webInfo.text) {
         setMood("thinking", `${webInfo.source} Info 🤔`);
         responseObj = {
-          text: `According to **${webInfo.title}** (${webInfo.source}): ${webInfo.text}`,
+          text: `According to **${webInfo.title}** (${webInfo.source}): ${trimToSentences(webInfo.text)}`,
           intent: "web_lookup",
           expression: state.expression,
           variantId: state.expressionVariant
@@ -2250,6 +2603,61 @@
     });
   }
 
+  const AI_PRESETS = {
+    ollama: { endpoint: "http://localhost:11434/v1/chat/completions", model: "llama3.2" },
+    lmstudio: { endpoint: "http://localhost:1234/v1/chat/completions", model: "local-model" },
+    openrouter: { endpoint: "https://openrouter.ai/api/v1/chat/completions", model: "openai/gpt-4o-mini" },
+    openai: { endpoint: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini" },
+    groq: { endpoint: "https://api.groq.com/openai/v1/chat/completions", model: "llama-3.1-8b-instant" },
+    custom: null
+  };
+  if (aiEls.enabled) {
+    aiEls.enabled.addEventListener("change", () => {
+      state.settings.aiEnabled = aiEls.enabled.checked;
+      renderCharacterUI();
+      saveState();
+    });
+  }
+  if (aiEls.preset) {
+    aiEls.preset.addEventListener("change", () => {
+      state.settings.aiPreset = aiEls.preset.value;
+      const p = AI_PRESETS[aiEls.preset.value];
+      if (p) {
+        state.settings.aiEndpoint = p.endpoint;
+        state.settings.aiModel = p.model;
+        aiEls.endpoint.value = p.endpoint;
+        aiEls.model.value = p.model;
+      }
+      saveState();
+    });
+  }
+  [[aiEls.endpoint, "aiEndpoint"], [aiEls.model, "aiModel"], [aiEls.key, "aiKey"]].forEach(([input, key]) => {
+    if (!input) return;
+    input.addEventListener("change", () => {
+      state.settings[key] = input.value.trim();
+      if (key !== "aiKey" && aiEls.preset) {
+        state.settings.aiPreset = "custom";
+        aiEls.preset.value = "custom";
+      }
+      saveState();
+    });
+  });
+  if (aiEls.testBtn) {
+    aiEls.testBtn.addEventListener("click", async () => {
+      if (!state.settings.aiEndpoint || !state.settings.aiModel) {
+        if (aiEls.status) aiEls.status.textContent = "Add an endpoint and a model name first.";
+        return;
+      }
+      if (aiEls.status) aiEls.status.textContent = "Testing connection...";
+      try {
+        const reply = await callAI();
+        if (aiEls.status) aiEls.status.textContent = "Connected! Sample reply: " + trimToSentences(reply, 120);
+      } catch (err) {
+        if (aiEls.status) aiEls.status.textContent = "Could not connect (" + (err && err.message ? err.message : "error") + "). Check the endpoint, model, key and that the server allows browser (CORS) requests.";
+      }
+    });
+  }
+
   if (els.learnWebLinkBtn && els.webLinkInput) {
     els.learnWebLinkBtn.addEventListener("click", async () => {
       const url = els.webLinkInput.value.trim();
@@ -2297,7 +2705,8 @@
 
   if (els.exportBrainBtn) {
     els.exportBrainBtn.addEventListener("click", () => {
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const exportable = { ...state, settings: { ...state.settings, aiKey: "" } };
+      const blob = new Blob([JSON.stringify(exportable, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;

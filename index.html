@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
-<body class="scroll-unlocked flex flex-col">
+<body class="app-shell flex flex-col">
   <!-- Top Header -->
   <header class="surface-card header-glass h-16 px-4 sm:px-7 flex items-center justify-between border-b shrink-0 sticky top-0 z-30">
     <div class="flex items-center gap-3 min-w-0">
@@ -43,9 +43,9 @@
   </header>
 
   <!-- Workspace -->
-  <div class="flex-1 min-h-0 flex flex-col lg:flex-row max-w-[1440px] w-full mx-auto">
+  <div class="app-workspace flex-1 min-h-0 flex flex-col lg:flex-row max-w-[1440px] w-full mx-auto">
     <!-- Left Companion Sidebar -->
-    <aside class="lg:w-80 xl:w-96 shrink-0 border-b lg:border-b-0 lg:border-r border-[var(--border-soft)] p-4 sm:p-6 flex flex-col gap-5 overflow-y-auto">
+    <aside class="app-sidebar lg:w-80 xl:w-96 shrink-0 border-b lg:border-b-0 lg:border-r border-[var(--border-soft)] p-4 sm:p-6 flex flex-col gap-5 overflow-y-auto">
       <div class="surface-card p-4 rounded-3xl flex lg:flex-col items-center gap-4 lg:gap-3">
         <div class="relative flex flex-col items-center">
           <div id="portraitContainer" class="aoi-svg-wrapper"></div>
@@ -75,7 +75,7 @@
       </div>
 
       <!-- Hobby & Basics Snapshot -->
-      <div class="flex flex-col gap-3 muted-box p-4 rounded-3xl">
+      <div class="sb-extra flex flex-col gap-3 muted-box p-4 rounded-3xl">
         <div class="flex items-center justify-between">
           <span class="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Hobby &amp; Basics</span>
           <span id="frontBasicsCount" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-500/12 text-rose-500">0 known</span>
@@ -102,26 +102,26 @@
       </div>
 
       <!-- Mobile Quick Strip -->
-      <div class="flex lg:hidden flex-wrap gap-2">
+      <div class="quick-strip flex lg:hidden gap-2">
         <button type="button" data-quick="Play rock paper scissors" class="quick-btn ui-btn muted-box px-3 py-1.5 rounded-xl text-xs font-medium">✂️ RPS Game</button>
         <button type="button" data-quick="Tell me a fun fact" class="quick-btn ui-btn muted-box px-3 py-1.5 rounded-xl text-xs font-medium">💡 Fun Fact</button>
         <button type="button" data-quick="What do you remember about me?" class="quick-btn ui-btn muted-box px-3 py-1.5 rounded-xl text-xs font-medium">🧠 Memories</button>
       </div>
 
-      <div class="mt-auto pt-3.5 border-t border-[var(--border-soft)] text-[11.5px] text-[var(--text-muted)] space-y-1.5">
+      <div class="sb-extra mt-auto pt-3.5 border-t border-[var(--border-soft)] text-[11.5px] text-[var(--text-muted)] space-y-1.5">
         <div>Tip: Say <span class="font-semibold text-[var(--text-main)]">"My name is..."</span> or <span class="font-semibold text-[var(--text-main)]">"Remember that..."</span></div>
         <div>Inline train: <span class="font-semibold text-[var(--text-main)]">teach: hi =&gt; hey there!</span></div>
       </div>
     </aside>
 
     <!-- Main Chat Area -->
-    <main class="flex-1 min-h-[440px] flex flex-col">
+    <main class="app-main flex-1 flex flex-col">
       <div id="statusBanner" class="hidden banner-anim mx-4 sm:mx-6 mt-3 px-4 py-2.5 rounded-2xl text-xs font-medium bg-rose-500/12 text-rose-500 border border-rose-500/20 flex items-center justify-between">
         <span id="statusBannerText"></span>
         <button id="dismissBannerBtn" type="button" aria-label="Dismiss notice" class="ui-btn ml-3 font-bold px-2 py-0.5 rounded-lg">✕</button>
       </div>
 
-      <div id="messagesContainer" class="flex-1 min-h-0 overflow-y-auto px-4 sm:px-7 py-5 space-y-4"></div>
+      <div id="messagesContainer" class="messages-scroll flex-1 min-h-0 overflow-y-auto px-4 sm:px-7 py-5 space-y-4"></div>
 
       <div id="typingIndicator" class="typing-wrap" aria-live="polite">
         <div id="typingAvatar" class="msg-avatar"></div>
@@ -130,18 +130,19 @@
         </div>
       </div>
 
-      <form id="chatForm" class="p-3.5 sm:p-5 border-t border-[var(--border-soft)] surface-card shrink-0">
-        <div class="flex items-end gap-3 max-w-4xl mx-auto">
+      <form id="chatForm" class="composer shrink-0">
+        <button id="scrollLatestBtn" type="button" class="scroll-latest ui-btn" aria-label="Jump to latest message">↓ Latest</button>
+        <div class="composer-bar max-w-4xl mx-auto">
           <textarea
             id="messageInput"
             rows="1"
             placeholder="Chat with Aoi, ask math (e.g. 24 * 18), paste a link, or say hi..."
-            class="flex-1 resize-none rounded-2xl muted-box px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-rose-400/70 transition-all max-h-32"
+            class="composer-input flex-1 resize-none text-sm max-h-32"
           ></textarea>
           <button
             id="sendChatBtn"
             type="submit"
-            class="ui-btn h-11 px-5 sm:px-6 rounded-2xl text-sm font-semibold text-white bg-gradient-to-r from-rose-500 to-indigo-600 shadow-sm shrink-0"
+            class="send-btn ui-btn h-10 px-5 rounded-full text-sm font-semibold text-white bg-gradient-to-r from-rose-500 to-indigo-600 shrink-0"
           >
             Send
           </button>
@@ -374,6 +375,34 @@
           </label>
         </div>
 
+        <div class="muted-box p-3.5 rounded-2xl space-y-3">
+          <div class="flex items-center justify-between gap-3">
+            <div class="setting-info">
+              <h4>Smart AI Brain (optional)</h4>
+              <p>Lets Aoi answer anything. Aoi still remembers you and keeps her personality.</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="settingAiEnabled" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <select id="settingAiPreset" class="select-control w-full" aria-label="AI provider">
+            <option value="ollama">Ollama (runs on your computer)</option>
+            <option value="lmstudio">LM Studio (runs on your computer)</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="openai">OpenAI</option>
+            <option value="groq">Groq</option>
+            <option value="custom">Custom endpoint</option>
+          </select>
+          <input id="settingAiEndpoint" type="url" placeholder="Chat completions URL" class="w-full surface-card rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-rose-400/70 transition-all" />
+          <div class="flex gap-2">
+            <input id="settingAiModel" type="text" placeholder="Model name" class="flex-1 surface-card rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-rose-400/70 transition-all" />
+            <button id="testAiBtn" type="button" class="ui-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-rose-500 hover:bg-rose-600 shrink-0">Test</button>
+          </div>
+          <input id="settingAiKey" type="password" autocomplete="off" placeholder="API key (not needed for Ollama / LM Studio)" class="w-full surface-card rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-rose-400/70 transition-all" />
+          <div id="aiStatus" class="text-[11px] text-[var(--text-muted)]">Your key stays in this browser and is left out of Export JSON. Your recent messages are sent to the provider you choose.</div>
+        </div>
+
         <div class="muted-box p-3.5 rounded-2xl space-y-2.5">
           <label for="webLinkInput" class="block text-xs font-semibold">Teach Aoi from a Web Link</label>
           <div class="flex gap-2">
@@ -441,5 +470,22 @@
   </div>
 
   <script src="app.js"></script>
+  <script>
+    (function () {
+      var box = document.getElementById("messagesContainer");
+      var btn = document.getElementById("scrollLatestBtn");
+      if (!box || !btn) return;
+      function update() {
+        var away = box.scrollHeight - box.scrollTop - box.clientHeight > 160;
+        btn.classList.toggle("show", away);
+      }
+      box.addEventListener("scroll", update, { passive: true });
+      new MutationObserver(update).observe(box, { childList: true });
+      btn.addEventListener("click", function () {
+        box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
+      });
+      update();
+    })();
+  </script>
 </body>
 </html>
