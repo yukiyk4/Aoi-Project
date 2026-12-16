@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aoi — Anime AI Companion</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="scroll-unlocked flex flex-col">
+  <!-- Top Header -->
+  <header class="surface-card header-glass h-16 px-4 sm:px-7 flex items-center justify-between border-b shrink-0 sticky top-0 z-30">
+    <div class="flex items-center gap-3 min-w-0">
+      <div id="mobileMiniAvatar" class="w-10 h-10 rounded-2xl overflow-hidden muted-box flex items-center justify-center shrink-0"></div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight">Aoi</h1>
+          <span class="text-[11px] px-2.5 py-0.5 rounded-full font-semibold bg-rose-500/12 text-rose-500">Local AI</span>
+        </div>
+        <p id="headerStatusText" class="text-xs text-[var(--text-muted)] truncate max-w-[180px] sm:max-w-xs mt-0.5">Ready to chat &bull; Offline Mode</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button id="openVaultBtn" type="button" class="ui-btn muted-box px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5">
+        <span>🧠</span>
+        <span class="hidden sm:inline">Memory Vault</span>
+      </button>
+      <button id="openTeachBtn" type="button" class="ui-btn muted-box px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5">
+        <span>✨</span>
+        <span class="hidden sm:inline">Teach</span>
+      </button>
+      <button id="themeToggleBtn" type="button" title="Toggle Light/Dark Mode" aria-label="Toggle Light/Dark Mode" class="ui-btn muted-box p-2.5 rounded-xl text-xs">
+        <span id="themeIcon">🌙</span>
+      </button>
+      <button id="openSettingsBtn" type="button" title="Settings" aria-label="Open Settings" class="ui-btn muted-box p-2.5 rounded-xl text-xs">
+        <span>⚙️</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Workspace -->
+  <div class="flex-1 min-h-0 flex flex-col lg:flex-row max-w-[1440px] w-full mx-auto">
+    <!-- Left Companion Sidebar -->
+    <aside class="lg:w-80 xl:w-96 shrink-0 border-b lg:border-b-0 lg:border-r border-[var(--border-soft)] p-4 sm:p-6 flex flex-col gap-5 overflow-y-auto">
+      <div class="surface-card p-4 rounded-3xl flex lg:flex-col items-center gap-4 lg:gap-3">
+        <div class="relative flex flex-col items-center">
+          <div id="portraitContainer" class="aoi-svg-wrapper"></div>
+          <span id="moodBadge" class="mt-2 text-xs font-semibold px-3.5 py-1 rounded-full bg-rose-500/12 text-rose-500">Cheerful ✨</span>
+        </div>
+
+        <div class="text-left lg:text-center space-y-1.5 flex-1 lg:w-full">
+          <div id="bondRankLabel" class="text-xs font-bold text-indigo-500">Lv.2 Friendly</div>
+          <div class="w-36 sm:w-48 lg:w-52 h-2 rounded-full bg-[var(--bg-muted)] overflow-hidden lg:mx-auto">
+            <div id="affectionBar" class="h-full bg-gradient-to-r from-rose-500 via-pink-500 to-indigo-500 transition-all duration-300" style="width: 38%"></div>
+          </div>
+          <div class="text-[11.5px] text-[var(--text-muted)]">
+            Bond: <span id="affectionValue" class="font-semibold text-[var(--text-main)]">38</span>/100 &bull; Topic: <span id="activeTopicLabel" class="font-semibold text-[var(--text-main)]">General</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Prompts -->
+      <div class="hidden lg:flex flex-col gap-2.5">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] px-1">Quick Prompts</div>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-quick="Play rock paper scissors" class="quick-btn ui-btn muted-box p-2.5 rounded-2xl text-xs font-medium text-left">✂️ Rock Paper Scissors</button>
+          <button type="button" data-quick="Ask me a trivia question" class="quick-btn ui-btn muted-box p-2.5 rounded-2xl text-xs font-medium text-left">🎯 Trivia Quiz</button>
+          <button type="button" data-quick="Tell me a fun fact" class="quick-btn ui-btn muted-box p-2.5 rounded-2xl text-xs font-medium text-left">💡 Fun Fact</button>
+          <button type="button" data-quick="What do you remember about me?" class="quick-btn ui-btn muted-box p-2.5 rounded-2xl text-xs font-medium text-left">🧠 My Memories</button>
+        </div>
+      </div>
+
+      <!-- Hobby & Basics Snapshot -->
+      <div class="flex flex-col gap-3 muted-box p-4 rounded-3xl">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Hobby &amp; Basics</span>
+          <span id="frontBasicsCount" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-500/12 text-rose-500">0 known</span>
+        </div>
+
+        <div class="space-y-2 text-xs">
+          <div class="surface-card px-3 py-2.5 rounded-2xl flex items-center justify-between gap-2">
+            <span class="text-[var(--text-muted)] shrink-0">Name</span>
+            <span id="frontKnownName" class="font-semibold truncate">Not told yet</span>
+          </div>
+          <div class="surface-card px-3 py-2.5 rounded-2xl flex items-center justify-between gap-2">
+            <span class="text-[var(--text-muted)] shrink-0">Basics</span>
+            <span id="frontKnownBasics" class="font-semibold truncate">None yet</span>
+          </div>
+          <div class="surface-card px-3 py-2.5 rounded-2xl flex items-center justify-between gap-2">
+            <span class="text-[var(--text-muted)] shrink-0">Hobbies</span>
+            <span id="frontKnownHobbies" class="font-semibold truncate">None yet</span>
+          </div>
+        </div>
+
+        <button id="frontOpenVaultBtn" type="button" class="ui-btn w-full py-2.5 rounded-2xl text-xs font-semibold surface-card">
+          Open Private Space Databank →
+        </button>
+      </div>
+
+      <!-- Mobile Quick Strip -->
+      <div class="flex lg:hidden flex-wrap gap-2">
+        <button type="button" data-quick="Play rock paper scissors" class="quick-btn ui-btn muted-box px-3 py-1.5 rounded-xl text-xs font-medium">✂️ RPS Game</button>
+        <button type="button" data-quick="Tell me a fun fact" class="quick-btn ui-btn muted-box px-3 py-1.5 rounded-xl text-xs font-medium">💡 Fun Fact</button>
+        <button type="button" data-quick="What do you remember about me?" class="quick-btn ui-btn muted-box px-3 py-1.5 rounded-xl text-xs font-medium">🧠 Memories</button>
+      </div>
+
+      <div class="mt-auto pt-3.5 border-t border-[var(--border-soft)] text-[11.5px] text-[var(--text-muted)] space-y-1.5">
+        <div>Tip: Say <span class="font-semibold text-[var(--text-main)]">"My name is..."</span> or <span class="font-semibold text-[var(--text-main)]">"Remember that..."</span></div>
+        <div>Inline train: <span class="font-semibold text-[var(--text-main)]">teach: hi =&gt; hey there!</span></div>
+      </div>
+    </aside>
+
+    <!-- Main Chat Area -->
+    <main class="flex-1 min-h-[440px] flex flex-col">
+      <div id="statusBanner" class="hidden banner-anim mx-4 sm:mx-6 mt-3 px-4 py-2.5 rounded-2xl text-xs font-medium bg-rose-500/12 text-rose-500 border border-rose-500/20 flex items-center justify-between">
+        <span id="statusBannerText"></span>
+        <button id="dismissBannerBtn" type="button" aria-label="Dismiss notice" class="ui-btn ml-3 font-bold px-2 py-0.5 rounded-lg">✕</button>
+      </div>
+
+      <div id="messagesContainer" class="flex-1 min-h-0 overflow-y-auto px-4 sm:px-7 py-5 space-y-4"></div>
+
+      <div id="typingIndicator" class="typing-wrap" aria-live="polite">
+        <div id="typingAvatar" class="msg-avatar"></div>
+        <div class="typing-dots">
+          <span></span><span></span><span></span>
+        </div>
+      </div>
+
+      <form id="chatForm" class="p-3.5 sm:p-5 border-t border-[var(--border-soft)] surface-card shrink-0">
+        <div class="flex items-end gap-3 max-w-4xl mx-auto">
+          <textarea
+            id="messageInput"
+            rows="1"
+            placeholder="Chat with Aoi, ask math (e.g. 24 * 18), paste a link, or say hi..."
+            class="flex-1 resize-none rounded-2xl muted-box px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-rose-400/70 transition-all max-h-32"
+          ></textarea>
+          <button
+            id="sendChatBtn"
+            type="submit"
+            class="ui-btn h-11 px-5 sm:px-6 rounded-2xl text-sm font-semibold text-white bg-gradient-to-r from-rose-500 to-indigo-600 shadow-sm shrink-0"
+          >
+            Send
+          </button>
+        </div>
+      </form>
+    </main>
+  </div>
+
+  <!-- MODAL 1: TEACH AOI -->
+  <div id="teachModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="teachModalTitle">
+    <div class="modal-card max-w-xl p-6 space-y-5">
+      <div class="flex items-center justify-between border-b border-[var(--border-soft)] pb-3.5">
+        <div>
+          <h2 id="teachModalTitle" class="text-base font-bold">Teach Aoi Custom Responses</h2>
+          <p class="text-xs text-[var(--text-muted)] mt-0.5">Add trigger phrases and custom replies (<span id="teachCountLabel">0</span> saved).</p>
+        </div>
+        <button type="button" data-close-modal="teachModal" aria-label="Close Teach Modal" class="ui-btn muted-box w-8 h-8 rounded-full flex items-center justify-center text-sm">✕</button>
+      </div>
+
+      <form id="teachForm" class="space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <input id="teachTriggerInput" type="text" required placeholder="When user says (e.g. secret word)" class="muted-box rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-rose-400/70 transition-all" />
+          <input id="teachReplyInput" type="text" required placeholder="Aoi replies (e.g. Shh, starlight!)" class="muted-box rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-rose-400/70 transition-all" />
+        </div>
+        <button type="submit" class="ui-btn px-4 py-2.5 rounded-xl text-xs font-semibold text-white bg-rose-500 hover:bg-rose-600">Save Custom Rule</button>
+      </form>
+
+      <div id="customRulesList" class="space-y-2.5 max-h-60 overflow-y-auto pr-1"></div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: PRIVATE MEMORY & NEURO-DATABANK VAULT -->
+  <div id="vaultModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="vaultModalTitle">
+    <div class="modal-card p-6 space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-soft)] pb-3.5">
+        <div>
+          <h2 id="vaultModalTitle" class="text-base font-bold">Private Space Neuro-Databank</h2>
+          <p class="text-xs text-[var(--text-muted)] mt-0.5">Scroll to pan, drag background to move, drag nodes to arrange, and create or rename neural branches.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="addNeuralBranchBtn" type="button" class="ui-btn px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white bg-rose-500 hover:bg-rose-600">+ Add Neural</button>
+          <button id="resetNeuroLayoutBtn" type="button" class="ui-btn muted-box px-3 py-1.5 rounded-xl text-xs font-semibold">Reset View</button>
+          <button type="button" data-close-modal="vaultModal" aria-label="Close Memory Vault" class="ui-btn muted-box w-8 h-8 rounded-full flex items-center justify-center text-sm">✕</button>
+        </div>
+      </div>
+
+      <div id="neuralBranchEditor" class="hidden drawer-anim muted-box p-4 rounded-2xl space-y-3">
+        <div class="flex items-center justify-between">
+          <span id="branchEditorHeading" class="text-xs font-bold">Create New Neural Branch</span>
+          <button id="closeBranchEditorBtn" type="button" class="ui-btn text-xs text-[var(--text-muted)] hover:text-[var(--text-main)] px-1.5 py-0.5 rounded-md">✕</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-[11px] text-[var(--text-muted)]">Recommended:</span>
+          <button type="button" data-rec-branch="Anime & Manga" class="rec-branch-chip ui-btn px-2.5 py-1 rounded-full text-[11px] surface-card">Anime &amp; Manga</button>
+          <button type="button" data-rec-branch="Study & Coding" class="rec-branch-chip ui-btn px-2.5 py-1 rounded-full text-[11px] surface-card">Study &amp; Coding</button>
+          <button type="button" data-rec-branch="Food & Recipes" class="rec-branch-chip ui-btn px-2.5 py-1 rounded-full text-[11px] surface-card">Food &amp; Recipes</button>
+          <button type="button" data-rec-branch="Personal Goals" class="rec-branch-chip ui-btn px-2.5 py-1 rounded-full text-[11px] surface-card">Personal Goals</button>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <input id="neuralBranchNameInput" type="text" placeholder="Neural branch name (e.g., Anime & Manga)" class="flex-1 surface-card rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-rose-400/70 transition-all" />
+          <button id="saveNeuralBranchBtn" type="button" class="ui-btn px-4 py-2 rounded-xl text-xs font-semibold text-white bg-rose-500 hover:bg-rose-600 shrink-0">Save Neural</button>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div id="vaultCategoryFilters" class="flex flex-wrap items-center gap-2"></div>
+        <input id="vaultSearchInput" type="search" placeholder="Filter neurons..." class="w-full sm:w-56 muted-box rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-rose-400/70 transition-all" />
+      </div>
+
+      <div id="neuroCanvas" class="neuro-canvas" aria-label="Zoomable neuron databank">
+        <div id="neuroViewport" class="neuro-viewport">
+          <svg id="neuroLinksSvg" class="neuro-links-svg"></svg>
+          <div id="neuroNodesLayer" class="relative w-full h-full z-[2]"></div>
+        </div>
+        <div class="neuro-hud-bar">
+          <button id="zoomOutBtn" type="button" class="neuro-hud-btn ui-btn" title="Zoom Out">−</button>
+          <span id="neuroZoomLabel" class="px-2 font-mono text-[10.5px]">100%</span>
+          <button id="zoomInBtn" type="button" class="neuro-hud-btn ui-btn" title="Zoom In">+</button>
+          <button id="zoomResetBtn" type="button" class="neuro-hud-btn ui-btn" title="Reset Zoom & Pan">1:1</button>
+        </div>
+      </div>
+
+      <div id="vaultSummaryInspector" class="hidden drawer-anim muted-box p-4 rounded-2xl space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span id="inspectorBadge" class="text-[10.5px] font-bold px-2.5 py-0.5 rounded-full bg-rose-500/12 text-rose-500"></span>
+            <span id="inspectorClusterTag" class="text-[10.5px] font-semibold px-2.5 py-0.5 rounded-full surface-card"></span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="inspectorRenameBranchBtn" type="button" class="hidden ui-btn text-[11px] px-3 py-1 rounded-lg surface-card font-semibold">Rename Neural</button>
+            <button id="inspectorDeleteBtn" type="button" class="ui-btn text-[11px] px-3 py-1 rounded-lg bg-red-500/15 text-red-500 hover:bg-red-500/25 font-semibold">Delete Neuron</button>
+            <button id="closeInspectorBtn" type="button" class="ui-btn text-xs text-[var(--text-muted)] hover:text-[var(--text-main)] px-2 py-1 rounded-lg">Close ✕</button>
+          </div>
+        </div>
+        <div id="inspectorTitle" class="text-sm font-bold"></div>
+        <div id="inspectorMeta" class="text-[11px] text-[var(--text-muted)]"></div>
+        <p id="inspectorSummaryText" class="text-xs leading-relaxed"></p>
+
+        <div id="inspectorBranchReassignRow" class="hidden pt-1.5 flex flex-wrap items-center gap-2.5">
+          <label for="inspectorBranchSelect" class="text-[11px] font-semibold text-[var(--text-muted)]">Move to Neural Branch:</label>
+          <select id="inspectorBranchSelect" class="select-control text-xs"></select>
+          <button id="applyBranchReassignBtn" type="button" class="ui-btn px-3 py-1.5 rounded-lg text-[11px] font-semibold text-white bg-rose-500 hover:bg-rose-600">Move Branch</button>
+        </div>
+
+        <p id="inspectorUsageNote" class="text-[11px] text-rose-500 font-medium"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: SETTINGS -->
+  <div id="settingsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <div class="modal-card settings-modal-card">
+      <div class="flex items-center justify-between border-b border-[var(--border-soft)] pb-3.5">
+        <div>
+          <h2 id="settingsModalTitle" class="text-base font-bold">Aoi Companion Settings</h2>
+          <p class="text-xs text-[var(--text-muted)] mt-0.5">Customize display, AI personality, link learning, and memory.</p>
+        </div>
+        <button type="button" data-close-modal="settingsModal" aria-label="Close Settings" class="ui-btn muted-box w-8 h-8 rounded-full flex items-center justify-center text-sm">✕</button>
+      </div>
+
+      <div class="tabs-nav" id="settingsTabs">
+        <button type="button" class="tab-btn active" data-tab="tabGeneral">General &amp; UI</button>
+        <button type="button" class="tab-btn" data-tab="tabAI">AI &amp; Personality</button>
+        <button type="button" class="tab-btn" data-tab="tabMemory">Memory &amp; Brain</button>
+      </div>
+
+      <div class="tab-panel active" id="tabGeneral">
+        <div class="setting-row">
+          <div class="setting-info">
+            <h4>Hide Scrollbars</h4>
+            <p>Hide visual scrollbars while keeping smooth wheel &amp; touch scroll</p>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="settingHideScrollbars" />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <h4>Auto-Scroll to New Messages</h4>
+            <p>Automatically scroll down when new messages arrive</p>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="settingAutoScroll" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <h4>Compact Message Density</h4>
+            <p>Tighter bubble padding for denser chat history</p>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="settingCompactChat" />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <h4>Show Intent &amp; Context Tags</h4>
+            <p>Show Aoi's detected intent badge beneath her replies</p>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="settingShowIntents" />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <h4>Chat Font Size</h4>
+            <p>Adjust text size inside chat bubbles</p>
+          </div>
+          <select id="settingFontSize" class="select-control">
+            <option value="13px">Small (13px)</option>
+            <option value="14px" selected>Medium (14px)</option>
+            <option value="16px">Large (16px)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="tab-panel" id="tabAI">
+        <div class="setting-row">
+          <div class="setting-info">
+            <h4>Personality Preset</h4>
+            <p>Adjust how Aoi phrases her replies</p>
+          </div>
+          <select id="settingPersona" class="select-control">
+            <option value="balanced">Balanced</option>
+            <option value="sweet">Sweet &amp; Warm</option>
+            <option value="tsundere">Tsundere</option>
+            <option value="chill">Chill</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <h4>Typing Pacing</h4>
+            <p>How long Aoi's typing indicator appears before replying</p>
+          </div>
+          <select id="settingTypingSpeed" class="select-control">
+            <option value="instant">Instant</option>
+            <option value="natural" selected>Natural</option>
+            <option value="slow">Thoughtful</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <h4>Proactive Memory Callbacks</h4>
+            <p>Occasionally reference things you told Aoi earlier</p>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="settingMemoryCallbacks" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <h4>Internet Knowledge Lookup</h4>
+            <p>Look up quick summaries when asking general questions</p>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="settingWebLookup" />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="muted-box p-3.5 rounded-2xl space-y-2.5">
+          <label for="webLinkInput" class="block text-xs font-semibold">Teach Aoi from a Web Link</label>
+          <div class="flex gap-2">
+            <input id="webLinkInput" type="url" placeholder="https://example.com/article" class="flex-1 surface-card rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-rose-400/70 transition-all" />
+            <button id="learnWebLinkBtn" type="button" class="ui-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-rose-500 hover:bg-rose-600 shrink-0">Read &amp; Learn</button>
+          </div>
+          <div id="webLinkStatus" class="text-[11px] text-[var(--text-muted)]"></div>
+        </div>
+      </div>
+
+      <div class="tab-panel" id="tabMemory">
+        <div class="setting-row">
+          <div class="setting-info">
+            <h4>Context Window Span</h4>
+            <p>Number of recent chat turns kept in active context</p>
+          </div>
+          <select id="settingContextSpan" class="select-control">
+            <option value="15">15 Turns</option>
+            <option value="30" selected>30 Turns</option>
+            <option value="60">60 Turns</option>
+          </select>
+        </div>
+
+        <div class="space-y-2.5">
+          <div class="text-xs font-semibold">Stored Facts (<span id="settingsFactCount">0</span>)</div>
+          <div id="settingsFactList" class="fact-chip-list"></div>
+          <div class="flex gap-2">
+            <input id="manualFactInput" type="text" placeholder="Add a fact manually (e.g., I love matcha)" class="flex-1 muted-box rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-rose-400/70 transition-all" />
+            <button id="addFactBtn" type="button" class="ui-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-rose-500 hover:bg-rose-600 shrink-0">Add</button>
+          </div>
+        </div>
+
+        <div class="muted-box p-3.5 rounded-2xl space-y-2.5">
+          <label for="videoLinkInput" class="block text-xs font-semibold">Teach Aoi from a Video Link</label>
+          <input id="videoLinkInput" type="url" placeholder="https://www.youtube.com/watch?v=... or video URL" class="w-full surface-card rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-rose-400/70 transition-all" />
+          <div class="flex gap-2">
+            <input id="videoNotesInput" type="text" placeholder="Optional takeaway or summary notes" class="flex-1 surface-card rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-rose-400/70 transition-all" />
+            <button id="learnVideoLinkBtn" type="button" class="ui-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-rose-500 hover:bg-rose-600 shrink-0">Learn Video</button>
+          </div>
+          <div id="videoLinkStatus" class="text-[11px] text-[var(--text-muted)]"></div>
+        </div>
+
+        <div class="flex flex-wrap gap-2 pt-1">
+          <button id="openVaultFromSettingsBtn" type="button" class="ui-btn px-3.5 py-2 rounded-xl text-xs font-semibold surface-card">Open Neuro-Vault</button>
+          <button id="exportBrainBtn" type="button" class="ui-btn px-3.5 py-2 rounded-xl text-xs font-semibold surface-card">Export JSON</button>
+          <button id="importBrainBtn" type="button" class="ui-btn px-3.5 py-2 rounded-xl text-xs font-semibold surface-card">Import JSON</button>
+          <input id="importBrainFileInput" type="file" accept="application/json" class="hidden" />
+          <button id="clearChatBtn" type="button" class="ui-btn px-3.5 py-2 rounded-xl text-xs font-semibold muted-box">Clear Chat</button>
+          <button id="resetAllDataBtn" type="button" class="ui-btn px-3.5 py-2 rounded-xl text-xs font-semibold bg-red-500/15 text-red-500 hover:bg-red-500/25">Reset All</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Info / Confirm Dialog -->
+  <div id="infoDialogModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card max-w-md p-6 space-y-4">
+      <h3 id="infoDialogTitle" class="text-base font-bold">Notice</h3>
+      <p id="infoDialogBody" class="text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed"></p>
+      <div id="infoDialogActions" class="flex justify-end gap-2.5 pt-1">
+        <button id="infoDialogCancelBtn" type="button" class="hidden ui-btn px-4 py-2 rounded-xl text-xs font-semibold muted-box">Cancel</button>
+        <button id="infoDialogOkBtn" type="button" class="ui-btn px-4 py-2 rounded-xl text-xs font-semibold text-white bg-rose-500 hover:bg-rose-600">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
