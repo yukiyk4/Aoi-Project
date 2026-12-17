@@ -438,3 +438,30 @@ html.dark .composer-bar { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
 .persona-card.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .persona-quick { width: 100%; max-width: 11rem; }
 @media (max-width: 1023px) { .persona-quick { display: none; } }
+
+
+/* Link Mind */
+.link-chip {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 8px; padding: 7px 8px 7px 14px; border-radius: 18px;
+  background: var(--bg-card); border: 1px solid var(--border-soft);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+}
+.link-chip.hidden { display: none; }
+.link-chip-info { display: flex; flex-direction: column; min-width: 0; flex: 1 1 180px; }
+.link-chip-title { font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-chip-meta { font-size: 10.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-chip-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.link-chip-btn {
+  padding: 5px 11px; border-radius: 9999px; font-size: 11px; font-weight: 600;
+  background: var(--bg-muted); border: 1px solid var(--border-soft); color: var(--text-main);
+}
+.link-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border-soft); }
+.link-row.active { border-color: var(--accent); }
+.link-row-info { min-width: 0; flex: 1; }
+.link-row-title { font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-row-meta { font-size: 10.5px; color: var(--text-muted); }
+.link-row-actions { display: flex; gap: 4px; flex-shrink: 0; }
+.link-row-actions button { padding: 3px 8px; border-radius: 8px; font-size: 10.5px; font-weight: 600; background: var(--bg-muted); border: 1px solid var(--border-soft); color: var(--text-main); }
+.msg-bubble a { color: inherit; }
+@media (max-width: 1023px) { .link-chip { padding: 6px 8px 6px 12px; } }
