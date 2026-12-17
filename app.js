@@ -595,8 +595,13 @@
       aiPreset: "ollama",
       aiEndpoint: "http://localhost:11434/v1/chat/completions",
       aiModel: "llama3.2",
-      aiKey: ""
+      aiKey: "",
+      linkServer: "",
+      linkFallback: false,
+      linkAutoRead: true
     },
+    links: [],
+    activeLinkId: null,
     profile: {
       name: "",
       location: "",
@@ -822,6 +827,7 @@
     let safe = escapeHtml(text);
     safe = safe.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
     safe = safe.replace(/`([^`]+)`/g, "<code class='px-1.5 py-0.5 rounded bg-black/10 dark:bg-white/10 text-xs'>$1</code>");
+    safe = safe.replace(/\[([^\]]{1,80})\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="underline font-semibold">$1</a>');
     safe = safe.replace(/\n/g, "<br>");
     return safe;
   }
@@ -934,6 +940,12 @@
     if (aiEls.endpoint) aiEls.endpoint.value = state.settings.aiEndpoint || "";
     if (aiEls.model) aiEls.model.value = state.settings.aiModel || "";
     if (aiEls.key) aiEls.key.value = state.settings.aiKey || "";
+    const lsv = document.getElementById("settingLinkServer");
+    if (lsv) lsv.value = state.settings.linkServer || "";
+    const lfb = document.getElementById("settingLinkFallback");
+    if (lfb) lfb.checked = !!state.settings.linkFallback;
+    const lar = document.getElementById("settingLinkAutoRead");
+    if (lar) lar.checked = state.settings.linkAutoRead !== false;
 
     renderSettingsFactsList();
     renderPersonaUI();
@@ -1227,6 +1239,17 @@
     const url = rawUrl.trim();
     if (!/^https?:\/\//i.test(url)) {
       return { ok: false, message: "Please enter a valid http:// or https:// URL." };
+    }
+    if (LB) {
+      try {
+        const entry = await openLink(url);
+        saveLinkMemory(entry);
+        saveState();
+        const sum = entry.chunks.length ? LB.summarize(entry.doc, entry.chunks, { sentences: 2 }).map((s) => s.text).join(" ") : "";
+        return { ok: true, title: entry.doc.title, summary: sum || entry.doc.description || `Read ${entry.doc.title}.` };
+      } catch {
+        /* fall back to the older bookmark behaviour below */
+      }
     }
     if (isVideoUrl(url)) {
       return await learnFromVideoUrl(url, "");
@@ -1948,19 +1971,25 @@
     ].filter(Boolean).join("\n");
   }
 
-  async function callAI() {
+  async function callAI(custom = null) {
     const s = state.settings;
-    const history = state.messages.slice(-12).map((m) => ({
-      role: m.sender === "user" ? "user" : "assistant",
-      content: String(m.text || "")
-    }));
-    while (history.length && history[0].role === "assistant") history.shift();
+    let messages;
+    if (custom) {
+      messages = [{ role: "system", content: custom.system }, ...custom.messages];
+    } else {
+      const history = state.messages
+        .filter((m) => !m.pending)
+        .slice(-12)
+        .map((m) => ({ role: m.sender === "user" ? "user" : "assistant", content: String(m.text || "") }));
+      while (history.length && history[0].role === "assistant") history.shift();
+      messages = [{ role: "system", content: buildSystemPrompt() }, ...history];
+    }
 
     const headers = { "Content-Type": "application/json" };
     if (s.aiKey) headers.Authorization = `Bearer ${s.aiKey}`;
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 30000);
+    const timer = setTimeout(() => controller.abort(), custom ? 60000 : 30000);
     try {
       const res = await fetch(s.aiEndpoint, {
         method: "POST",
@@ -1968,9 +1997,9 @@
         signal: controller.signal,
         body: JSON.stringify({
           model: s.aiModel,
-          messages: [{ role: "system", content: buildSystemPrompt() }, ...history],
-          temperature: 0.8,
-          max_tokens: 350
+          messages,
+          temperature: custom && custom.temperature !== undefined ? custom.temperature : 0.8,
+          max_tokens: (custom && custom.maxTokens) || 350
         })
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -2220,6 +2249,489 @@
     scrollMessagesToBottom(true);
   }
 
+  /* ====================================================================
+     7b. LINK MIND: read, understand and discuss links
+     ==================================================================== */
+  const LB = window.LinkBrain || null;
+  const linkStore = LB ? LB.createStore("aoi-link-mind") : null;
+  const linkRuntime = new Map();
+  let linkServerCache = null;
+
+  const LINK_LINES = {
+    balanced: { done: "I read it! Here's what I found:", fail: "I couldn't read that one." },
+    deredere: { done: "I read the whole thing for you! 💕 Here's what it says:", fail: "Aww, I couldn't open that one... I'm sorry! 💦" },
+    tsundere: { done: "H-hmph, I read it all. It's not like I did it just for you! Here:", fail: "Tch, I couldn't open it. Don't blame me, baka!" },
+    kuudere: { done: "Finished reading. Here's the gist:", fail: "I could not open that link." },
+    dandere: { done: "U-um... I read it... here's what I understood...", fail: "S-sorry... I couldn't open it..." },
+    himedere: { done: "I have graced this page with my attention. Behold the findings:", fail: "This link is unworthy of me. It would not open." },
+    genki: { done: "DONE reading!! Check this out!! ⚡", fail: "Aww, it wouldn't open!! Let's try another one!!" },
+    yandere: { done: "I read it just for you~ 💗 Here's everything:", fail: "It wouldn't open... but I'll keep trying for you, okay? 💗" },
+    sadodere: { done: "Fufu~ I did your homework for you. Here's the gist:", fail: "Oh? It wouldn't open. Did you give me a bad link~?" },
+    oneesan: { done: "Ara, I've read it for you, dear. Here's the gist:", fail: "Ara, I couldn't open that one, dear." },
+    kamidere: { done: "I have consulted this mortal text. Hear my summary:", fail: "Even a goddess cannot open this scroll." },
+    chunibyo: { done: "Fufufu... the forbidden scroll is decoded! Behold:", fail: "The seal on this scroll is too strong!" },
+    chill: { done: "Cool, got through it. Here's the gist:", fail: "Couldn't open that one, sorry." }
+  };
+  const linkLine = (kind) => (LINK_LINES[getPersonaId()] || LINK_LINES.balanced)[kind];
+
+  function linkHost(url) {
+    try {
+      return new URL(url).hostname.replace(/^www\./, "");
+    } catch {
+      return url;
+    }
+  }
+
+  function ytTimeLink(doc, t) {
+    const label = LB.fmtTime(t);
+    const href = LB.youtubeLink(doc, t);
+    return href ? `[${label}](${href})` : label;
+  }
+
+  function sourcesLine(doc, sources) {
+    if (!sources || !sources.length) return "";
+    const parts = sources.map((s) => {
+      let label = s.label || "";
+      if (doc.kind === "video" && s.t !== undefined) label = ytTimeLink(doc, s.t);
+      return label ? `[${s.n}] ${label}` : `[${s.n}]`;
+    });
+    return `\n\nSources: ${parts.join(" · ")}`;
+  }
+
+  async function resolveLinkServer() {
+    const cands = [];
+    const typed = String(state.settings.linkServer || "").trim().replace(/\/$/, "");
+    if (typed) cands.push(typed);
+    if (/^https?:/.test(window.location.protocol)) cands.push(window.location.origin);
+    cands.push("http://localhost:8787", "http://127.0.0.1:8787");
+    const uniq = [...new Set(cands)];
+    if (linkServerCache && uniq.includes(linkServerCache)) return linkServerCache;
+    for (const c of uniq) {
+      if (await LB.probeServer(c)) {
+        linkServerCache = c;
+        return c;
+      }
+    }
+    linkServerCache = null;
+    return null;
+  }
+
+  async function directBrowserRead(url) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const html = await res.text();
+    const dom = new DOMParser().parseFromString(html, "text/html");
+    dom.querySelectorAll("script,style,nav,header,footer,aside,form,noscript").forEach((n) => n.remove());
+    const paras = Array.from(dom.querySelectorAll("h1,h2,h3,p,li"))
+      .map((n) => {
+        const t = n.textContent.replace(/\s+/g, " ").trim();
+        return /^H[1-3]$/.test(n.tagName) ? `## ${t}` : t;
+      })
+      .filter((t) => t.length > 30 || t.startsWith("## "));
+    const text = paras.join("\n\n");
+    if (text.length < 200) throw new Error("no readable text");
+    return LB.normalizeDoc({ url, finalUrl: url, kind: "article", title: (dom.title || linkHost(url)).trim(), siteName: linkHost(url), text, method: "browser-direct" });
+  }
+
+  async function buildEntry(doc) {
+    const chunks = LB.chunkDoc(doc);
+    return { doc, chunks, index: LB.buildIndex(chunks), cache: doc._cache || {} };
+  }
+
+  async function loadLinkRuntime(id) {
+    if (linkRuntime.has(id)) return linkRuntime.get(id);
+    if (!linkStore) return null;
+    const doc = await linkStore.get(id);
+    if (!doc) return null;
+    const entry = await buildEntry(doc);
+    linkRuntime.set(id, entry);
+    return entry;
+  }
+
+  function persistEntry(entry) {
+    if (linkStore) linkStore.put({ ...entry.doc, _cache: entry.cache });
+  }
+
+  async function registerDoc(doc) {
+    const entry = await buildEntry(doc);
+    linkRuntime.set(doc.id, entry);
+    persistEntry(entry);
+    const meta = {
+      id: doc.id,
+      url: doc.finalUrl || doc.url,
+      title: doc.title,
+      kind: doc.kind,
+      site: doc.siteName || linkHost(doc.url),
+      words: doc.wordCount,
+      desc: LB.describeDoc(doc),
+      readAt: Date.now()
+    };
+    state.links = [meta, ...(state.links || []).filter((l) => l.id !== doc.id)];
+    while (state.links.length > 30) {
+      const old = state.links.pop();
+      linkRuntime.delete(old.id);
+      if (linkStore) linkStore.remove(old.id);
+    }
+    state.activeLinkId = doc.id;
+    saveState();
+    renderLinkUI();
+    return entry;
+  }
+
+  async function openLink(url, { refresh = false, onStage = () => {} } = {}) {
+    const id = LB.docId(url);
+    if (!refresh) {
+      const hit = await loadLinkRuntime(id);
+      if (hit && Date.now() - new Date(hit.doc.fetchedAt || 0).getTime() < 6 * 3600 * 1000) {
+        state.activeLinkId = id;
+        saveState();
+        renderLinkUI();
+        return hit;
+      }
+    }
+    let doc = null;
+    let lastErr = null;
+    onStage("Fetching the page...");
+    const base = await resolveLinkServer();
+    if (base) {
+      try {
+        doc = await LB.readViaServer(base, url, { refresh });
+      } catch (e) {
+        lastErr = e;
+        if (e.code === "NO_SERVER") linkServerCache = null;
+      }
+    }
+    if (!doc && state.settings.linkFallback) {
+      onStage("Using the public reader...");
+      try {
+        doc = await LB.readViaPublicReader(url);
+      } catch (e) {
+        lastErr = lastErr || e;
+      }
+    }
+    if (!doc && !base) {
+      try {
+        doc = await directBrowserRead(url);
+      } catch {
+        /* most sites block this; handled below */
+      }
+    }
+    if (!doc) {
+      const err = lastErr || new Error("Could not read that link.");
+      if (!base && !state.settings.linkFallback) err.code = "NO_SERVER";
+      throw err;
+    }
+    onStage("Understanding it...");
+    return registerDoc(doc);
+  }
+
+  function noteLines(doc) {
+    const notes = [...(doc.notes || [])];
+    if (doc.truncated) notes.push("The source is very long, so I only read the first part.");
+    return notes.length ? `\n\nNote: ${notes.join(" ")}` : "";
+  }
+
+  function docHead(doc) {
+    const meta = [LB.describeDoc(doc), doc.author && `by ${doc.author}`, doc.siteName].filter(Boolean).join(" · ");
+    return `**${doc.title}**\n${meta}`;
+  }
+
+  function extractiveText(entry, mode) {
+    const { doc, chunks } = entry;
+    const head = docHead(doc);
+    const stamp = (s) => (doc.kind === "video" && s.t !== undefined ? `${ytTimeLink(doc, s.t)} ` : s.page ? `(p.${s.page}) ` : "");
+    if (!chunks.length) return `${head}\n\nThere was nothing readable in it.${noteLines(doc)}`;
+    if (mode === "keypoints") {
+      const kp = LB.keyPoints(doc, chunks, 6);
+      return `${head}\n\n**Key points**\n${kp.map((s) => `• ${stamp(s)}${s.text}`).join("\n")}${noteLines(doc)}`;
+    }
+    if (mode === "outline") {
+      const o = LB.outline(doc, chunks, 10);
+      if (!o.length) return `${head}\n\nThis one has no clear sections to outline. I can summarize it or answer questions instead.${noteLines(doc)}`;
+      const rows = o.map((i) => {
+        const when = i.t !== undefined ? ytTimeLink(doc, i.t) : i.label;
+        return `• ${when}${when && i.title ? " - " : ""}${i.title}`;
+      });
+      return `${head}\n\n**Outline**\n${rows.join("\n")}${noteLines(doc)}`;
+    }
+    const sum = LB.summarize(doc, chunks);
+    const lead = sum.slice(0, 2).map((s) => s.text).join(" ");
+    const rest = LB.keyPoints(doc, chunks, 5).filter((k) => !sum.slice(0, 2).some((s) => s.text === k.text)).slice(0, 4);
+    const topics = LB.keyTerms(chunks, 6).join(", ");
+    const intro = mode === "eli5" ? "I can only rewrite things in simpler words when a Smart AI is connected (Settings). Here's the short version:\n\n" : "";
+    return `${head}\n\n${intro}${lead}${rest.length ? `\n\n**Key points**\n${rest.map((s) => `• ${stamp(s)}${s.text}`).join("\n")}` : ""}${topics ? `\n\n**Topics:** ${topics}` : ""}${noteLines(doc)}`;
+  }
+
+  async function aiSummaryText(entry, mode, onStage) {
+    const { doc, chunks } = entry;
+    const persona = getPersona().ai;
+    let msgs;
+    if (doc.wordCount <= 3000) {
+      msgs = LB.directMessages(doc, chunks.map((c) => c.text).join("\n\n"), mode, persona);
+    } else {
+      const plan = LB.planSections(doc, chunks, { maxSections: 10 });
+      const notes = new Array(plan.sections.length);
+      let next = 0;
+      let done = 0;
+      const worker = async () => {
+        while (next < plan.sections.length) {
+          const i = next++;
+          const m = LB.mapMessages(doc, plan.sections[i], i, plan.sections.length);
+          notes[i] = await callAI({ system: m.system, messages: [{ role: "user", content: m.user }], maxTokens: 420, temperature: 0.2 });
+          done++;
+          onStage(`Reading part ${done} of ${plan.sections.length}...`);
+        }
+      };
+      await Promise.all([worker(), worker(), worker()]);
+      msgs = LB.reduceMessages(doc, notes.map((n, i) => `Part ${i + 1}${plan.sections[i].label ? ` (${plan.sections[i].label})` : ""}:\n${n}`), mode, persona);
+      if (plan.coverage < 0.95) msgs.user += `\n\n(Only about ${Math.round(plan.coverage * 100)}% of the source was covered because it is very long.)`;
+    }
+    onStage("Writing it up...");
+    const body = await callAI({ system: msgs.system, messages: [{ role: "user", content: msgs.user }], maxTokens: 650, temperature: 0.4 });
+    return `${docHead(doc)}\n\n${body}${noteLines(doc)}`;
+  }
+
+  async function linkSummary(entry, mode, onStage = () => {}) {
+    const key = mode + (aiConfigured() && mode !== "outline" ? "+ai" : "");
+    if (entry.cache[key]) return entry.cache[key];
+    let result = null;
+    if (aiConfigured() && mode !== "outline" && entry.chunks.length) {
+      try {
+        result = { text: await aiSummaryText(entry, mode, onStage), method: "ai" };
+      } catch (err) {
+        showBanner(`Smart AI couldn't summarize it (${err && err.message ? err.message : "error"}). Using the built-in summary.`);
+      }
+    }
+    if (!result) result = { text: extractiveText(entry, mode), method: "built-in" };
+    if (result.method === "ai" || mode === "outline" || !aiConfigured()) {
+      entry.cache[key] = result;
+      persistEntry(entry);
+    }
+    return result;
+  }
+
+  function chatHistoryFor(limit = 7) {
+    const h = state.messages
+      .filter((m) => !m.pending)
+      .slice(-limit)
+      .map((m) => ({ role: m.sender === "user" ? "user" : "assistant", content: String(m.text || "").slice(0, 700) }));
+    while (h.length && h[0].role === "assistant") h.shift();
+    return h;
+  }
+
+  async function linkAnswer(entry, question, intentType) {
+    const { doc, index, chunks } = entry;
+    if (intentType === "quote") {
+      const a = LB.answerExtractive(doc, index, question, { maxSentences: 2 });
+      if (!a.answer) return { text: `I couldn't find a passage in **${doc.title}** that matches that.`, confidence: 0 };
+      const quotes = a.sources.map((s) => `"${s.text.replace(/\s+/g, " ").slice(0, 320)}${s.text.length > 320 ? "..." : ""}" (${doc.kind === "video" && s.t !== undefined ? ytTimeLink(doc, s.t) : s.label || `part ${s.n}`})`);
+      return { text: `Here's where it comes up:\n\n${quotes.join("\n\n")}`, confidence: a.confidence };
+    }
+    const found = LB.search(index, question, 5);
+    if (aiConfigured() && chunks.length) {
+      try {
+        let picks = found.hits.map((h) => h.chunk);
+        if (picks.length < 3) {
+          [chunks[0], chunks[chunks.length - 1]].forEach((c) => c && !picks.includes(c) && picks.push(c));
+        }
+        picks = picks.slice(0, 5).sort((a, b) => a.i - b.i);
+        const passages = picks.map((c) => ({ label: c.t !== undefined && doc.kind === "video" ? LB.fmtTime(c.t) : c.label, text: c.text }));
+        const system = LB.groundedSystem(doc, passages, getPersona().ai);
+        const text = await callAI({ system, messages: chatHistoryFor(7), maxTokens: 480, temperature: 0.3 });
+        const sources = picks.map((c, i) => ({ n: i + 1, label: c.label, t: c.t }));
+        return { text: text + sourcesLine(doc, sources), confidence: Math.max(found.coverage, 0.5), ai: true };
+      } catch (err) {
+        showBanner(`Smart AI couldn't answer from the link (${err && err.message ? err.message : "error"}). Using the built-in reader.`);
+      }
+    }
+    const a = LB.answerExtractive(doc, index, question);
+    if (!a.answer || a.confidence < 0.35) {
+      const closest = a.sources && a.sources[0] ? `\n\nThe closest part I found:\n"${a.sources[0].text.replace(/\s+/g, " ").slice(0, 260)}..." (${doc.kind === "video" && a.sources[0].t !== undefined ? ytTimeLink(doc, a.sources[0].t) : a.sources[0].label || "start"})` : "";
+      return { text: `I couldn't find a clear answer to that in **${doc.title}**.${closest}`, confidence: a.confidence || 0 };
+    }
+    return { text: a.answer + sourcesLine(doc, a.sources), confidence: a.confidence };
+  }
+
+  async function respondFromLink(entry, text, intentType, onStage) {
+    if (["summary", "keypoints", "outline", "eli5"].includes(intentType)) return linkSummary(entry, intentType, onStage);
+    return linkAnswer(entry, text, intentType);
+  }
+
+  function pushPending(text) {
+    const m = { sender: "aoi", text, intent: "link_reading", pending: true, expression: "thinking", variantId: "think_ponder", time: nowStamp().time };
+    state.messages.push(m);
+    renderAllMessages();
+    return m;
+  }
+
+  function resolvePending(m, text, intent) {
+    delete m.pending;
+    m.text = text;
+    m.intent = intent;
+    m.expression = state.expression;
+    m.variantId = state.expressionVariant;
+    m.time = nowStamp().time;
+    renderCharacterUI();
+    renderAllMessages();
+    saveState();
+  }
+
+  function saveLinkMemory(entry) {
+    const { doc, chunks } = entry;
+    const url = doc.finalUrl || doc.url;
+    if (state.memories.some((m) => m.url === url)) return;
+    const sum = chunks.length ? LB.summarize(doc, chunks, { sentences: 2 }).map((s) => s.text).join(" ") : doc.description || "";
+    addMemoryEntry({
+      category: doc.kind === "video" ? "video" : "link",
+      title: doc.title.slice(0, 75),
+      summary: (sum || `Saved ${doc.kind} from ${doc.siteName || linkHost(url)}.`).slice(0, 360),
+      url,
+      topic: doc.kind === "video" ? "Video" : "Web Link"
+    });
+  }
+
+  function linkFailText(err, url) {
+    const lead = linkLine("fail");
+    if (err && err.code === "NO_SERVER") {
+      return `${lead}\n\nBrowsers can't open most websites directly, so I use a small helper for that and it isn't running. Start it with \`npm install\` then \`npm start\` in my folder and open http://localhost:8787 (see the README). You can also turn on the public reader in Settings, AI & Personality, Link Mind.`;
+    }
+    return `${lead}\n\n${err && err.message ? err.message : "Something went wrong."} (${linkHost(url)})`;
+  }
+
+  async function handleLinkMessage(text, urls) {
+    const list = urls.slice(0, 3);
+    const remainder = text.replace(/https?:\/\/[^\s<>"{}|\\^`[\]]+/gi, "").replace(/\s+/g, " ").trim();
+    const intent = LB.detectIntent(remainder);
+    for (const url of list) {
+      const pending = pushPending(`📖 Opening ${linkHost(url)}...`);
+      setMood("thinking", "Reading 📖", "think_ponder");
+      try {
+        const entry = await openLink(url, { onStage: (s) => { pending.text = `📖 ${s}`; renderAllMessages(); } });
+        saveLinkMemory(entry);
+        const wantsSomething = remainder.length >= 4 && intent.type !== "none";
+        const res = await respondFromLink(entry, remainder || "summary", wantsSomething ? intent.type : "summary", (s) => { pending.text = `📖 ${s}`; renderAllMessages(); });
+        setMood("happy", "Got it! 📚");
+        const tip = wantsSomething ? "" : "\n\nAsk me anything about it, or try: key points · outline · explain it simply.";
+        resolvePending(pending, `${linkLine("done")}\n\n${res.text}${tip}`, "link_summary");
+      } catch (err) {
+        setMood("concerned", "Couldn't open it");
+        resolvePending(pending, linkFailText(err, url), "link_error");
+        if (err && err.code === "NO_SERVER" && !state.memories.some((m) => m.url === url)) {
+          addMemoryEntry({ category: "link", title: `Link: ${linkHost(url)}`, summary: `Bookmarked ${url}. I could not read it yet.`, url, topic: "Web Link" });
+        }
+      }
+    }
+    saveState();
+  }
+
+  async function activeLinkEntry() {
+    if (!state.activeLinkId) return null;
+    const entry = await loadLinkRuntime(state.activeLinkId);
+    if (!entry) {
+      state.links = (state.links || []).filter((l) => l.id !== state.activeLinkId);
+      state.activeLinkId = null;
+      renderLinkUI();
+    }
+    return entry;
+  }
+
+  function pickLinkByTitle(text) {
+    if ((state.links || []).length < 2) return null;
+    const words = new Set(LB.tokenize(text));
+    const refers = LB.refersToLink(text) || /\b(link|video|article|page|pdf|paper|document|post|site|clip|episode|blog|podcast)\b/i.test(text);
+    let best = null;
+    let bestScore = 0;
+    for (const l of state.links) {
+      const titleToks = [...new Set(LB.tokenize(l.title))];
+      const allToks = [...new Set(LB.tokenize(`${l.title} ${l.site || ""}`))];
+      const titleHits = titleToks.filter((t) => words.has(t)).length;
+      const allHits = allToks.filter((t) => words.has(t)).length;
+      const ok = (refers && titleHits >= Math.min(2, Math.ceil(titleToks.length / 2)) && titleHits >= 1) || allHits >= 2;
+      const score = titleHits / Math.max(1, titleToks.length) + allHits / Math.max(1, allToks.length);
+      if (ok && score > bestScore) {
+        best = l;
+        bestScore = score;
+      }
+    }
+    return best && best.id !== state.activeLinkId ? best : null;
+  }
+
+  async function maybeAnswerFromLink(text) {
+    if (!LB || !(state.links || []).length) return false;
+    const lower = text.toLowerCase();
+    const say = (msgText, intent, expr = "happy") => {
+      setMood(expr);
+      state.messages.push({ sender: "aoi", text: msgText, intent, expression: state.expression, variantId: state.expressionVariant, time: nowStamp().time });
+      renderCharacterUI();
+      renderAllMessages();
+      saveState();
+    };
+    if (state.activeLinkId && /\b(forget|close|drop|clear|stop (?:reading|discussing))\b.*\b(link|video|article|page|pdf|paper|it)\b/.test(lower) && text.split(/\s+/).length <= 7) {
+      state.activeLinkId = null;
+      renderLinkUI();
+      say("Okay, I've put that link away. Paste a new one anytime!", "link_closed");
+      return true;
+    }
+    if (/\b(my links|which links|what links|link library|what have you read|what did you read)\b/.test(lower)) {
+      const rows = state.links.slice(0, 8).map((l, i) => `${i + 1}. **${l.title}** (${l.kind}, ${l.desc || l.site})`);
+      say(`Here's what I've read so far:\n\n${rows.join("\n")}\n\nMention one by name and I'll switch to it.`, "link_library");
+      return true;
+    }
+    const switchTo = pickLinkByTitle(text);
+    if (switchTo) {
+      state.activeLinkId = switchTo.id;
+      renderLinkUI();
+    }
+    const entry = await activeLinkEntry();
+    if (!entry) return false;
+    const decision = LB.shouldAskLink(text, entry.doc, entry.index);
+    if (!decision.ask && !switchTo) return false;
+    const intentType = (decision.intent && decision.intent.type) || "question";
+    els.typingIndicator?.classList.add("active");
+    scrollMessagesToBottom();
+    setMood("thinking", "Checking the source 🔎");
+    try {
+      const res = await respondFromLink(entry, text, intentType === "none" ? "question" : intentType, () => {});
+      els.typingIndicator?.classList.remove("active");
+      say(res.text, "link_answer", res.confidence >= 0.5 ? "happy" : "thinking");
+    } catch (err) {
+      els.typingIndicator?.classList.remove("active");
+      say(`I couldn't answer that from the link (${err && err.message ? err.message : "error"}).`, "link_error", "concerned");
+    }
+    return true;
+  }
+
+  function forgetLink(id) {
+    state.links = (state.links || []).filter((l) => l.id !== id);
+    linkRuntime.delete(id);
+    if (linkStore) linkStore.remove(id);
+    if (state.activeLinkId === id) state.activeLinkId = null;
+    saveState();
+    renderLinkUI();
+  }
+
+  function renderLinkUI() {
+    const chip = document.getElementById("linkChip");
+    const meta = (state.links || []).find((l) => l.id === state.activeLinkId);
+    if (chip) {
+      chip.classList.toggle("hidden", !meta);
+      if (meta) {
+        document.getElementById("linkChipTitle").textContent = `${meta.kind === "video" ? "🎬" : meta.kind === "pdf" ? "📄" : "📖"} ${meta.title}`;
+        document.getElementById("linkChipMeta").textContent = meta.desc || meta.site || "";
+        const outlineBtn = document.getElementById("linkChipOutline");
+        if (outlineBtn) outlineBtn.textContent = meta.kind === "video" ? "Timestamps" : "Outline";
+      }
+    }
+    const list = document.getElementById("linkLibraryList");
+    if (list) {
+      list.innerHTML = (state.links || []).length
+        ? state.links
+            .map((l) => `<div class="link-row${l.id === state.activeLinkId ? " active" : ""}"><div class="link-row-info"><div class="link-row-title">${escapeHtml(l.title)}</div><div class="link-row-meta">${escapeHtml(l.kind)} · ${escapeHtml(l.desc || l.site || "")}</div></div><div class="link-row-actions"><button type="button" class="ui-btn" data-link-act="use" data-link-id="${l.id}">Chat</button><button type="button" class="ui-btn" data-link-act="refresh" data-link-id="${l.id}">Refresh</button><button type="button" class="ui-btn" data-link-act="forget" data-link-id="${l.id}">Forget</button></div></div>`)
+            .join("")
+        : `<div class="text-[11px] text-[var(--text-muted)]">No links read yet. Paste one in the chat!</div>`;
+    }
+  }
+
   async function handleSendMessage(rawInput) {
     const cleanText = String(rawInput || "").trim();
     if (!cleanText) return;
@@ -2230,29 +2742,12 @@
     renderAllMessages();
     saveState();
 
-    const urls = extractUrls(cleanText);
-    if (urls.length > 0 && state.settings.webLookup) {
-      els.typingIndicator?.classList.add("active");
-      scrollMessagesToBottom();
-      const linkRes = await learnFromWebUrl(urls[0]);
-      if (myToken !== replyTokenCounter) return;
-      els.typingIndicator?.classList.remove("active");
-      setMood("happy", "Learned Link! ✨", "happy_star");
-      state.messages.push({
-        sender: "aoi",
-        text: linkRes.ok
-          ? `I checked out **${linkRes.title}** and saved a summary to your Memory Vault: ${linkRes.summary}`
-          : linkRes.message,
-        intent: "link_lookup",
-        expression: state.expression,
-        variantId: state.expressionVariant,
-        time: nowStamp().time
-      });
-      renderCharacterUI();
-      renderAllMessages();
-      saveState();
+    const urls = LB ? LB.extractUrls(cleanText) : extractUrls(cleanText);
+    if (LB && urls.length > 0 && state.settings.linkAutoRead !== false) {
+      await handleLinkMessage(cleanText, urls);
       return;
     }
+    if (LB && (await maybeAnswerFromLink(cleanText))) return;
 
     const speed = state.settings.typingSpeed || "natural";
     const delayMs = speed === "instant" ? 0 : speed === "slow" ? 900 : 380;
@@ -3218,6 +3713,87 @@
     });
   }
 
+  const linkServerInput = document.getElementById("settingLinkServer");
+  if (linkServerInput) {
+    linkServerInput.addEventListener("change", () => {
+      state.settings.linkServer = linkServerInput.value.trim();
+      linkServerCache = null;
+      saveState();
+    });
+  }
+  const linkFallbackInput = document.getElementById("settingLinkFallback");
+  if (linkFallbackInput) {
+    linkFallbackInput.addEventListener("change", () => {
+      state.settings.linkFallback = linkFallbackInput.checked;
+      saveState();
+    });
+  }
+  const linkAutoInput = document.getElementById("settingLinkAutoRead");
+  if (linkAutoInput) {
+    linkAutoInput.addEventListener("change", () => {
+      state.settings.linkAutoRead = linkAutoInput.checked;
+      saveState();
+    });
+  }
+  const testLinkBtn = document.getElementById("testLinkServerBtn");
+  if (testLinkBtn && LB) {
+    testLinkBtn.addEventListener("click", async () => {
+      const status = document.getElementById("linkServerStatus");
+      if (status) status.textContent = "Looking for the helper...";
+      linkServerCache = null;
+      const base = await resolveLinkServer();
+      if (status) {
+        status.textContent = base
+          ? `Connected! Link Mind helper found at ${base}.`
+          : "Helper not found. In Aoi's folder run: npm install, then npm start, and open http://localhost:8787.";
+      }
+    });
+  }
+  const linkLibraryEl = document.getElementById("linkLibraryList");
+  if (linkLibraryEl) {
+    linkLibraryEl.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-link-act]");
+      if (!btn) return;
+      const id = btn.dataset.linkId;
+      const meta = (state.links || []).find((l) => l.id === id);
+      if (btn.dataset.linkAct === "forget") forgetLink(id);
+      else if (btn.dataset.linkAct === "use" && meta) {
+        state.activeLinkId = id;
+        saveState();
+        renderLinkUI();
+        showBanner(`Now chatting about: ${meta.title}`);
+      } else if (btn.dataset.linkAct === "refresh" && meta) {
+        btn.textContent = "...";
+        try {
+          await openLink(meta.url, { refresh: true });
+          showBanner(`Re-read: ${meta.title}`);
+        } catch (err) {
+          showBanner(err && err.message ? err.message : "Could not refresh that link.");
+        }
+        renderLinkUI();
+      }
+    });
+  }
+  const clearLinksBtn = document.getElementById("clearLinksBtn");
+  if (clearLinksBtn) {
+    clearLinksBtn.addEventListener("click", () => {
+      (state.links || []).slice().forEach((l) => forgetLink(l.id));
+      showBanner("Forgot all links.");
+    });
+  }
+  const linkChipEl = document.getElementById("linkChip");
+  if (linkChipEl) {
+    linkChipEl.addEventListener("click", (e) => {
+      const ask = e.target.closest("[data-link-ask]");
+      if (ask) handleSendMessage(ask.dataset.linkAsk);
+      if (e.target.closest("#linkChipClose")) {
+        state.activeLinkId = null;
+        saveState();
+        renderLinkUI();
+      }
+    });
+  }
+
   if (els.learnWebLinkBtn && els.webLinkInput) {
     els.learnWebLinkBtn.addEventListener("click", async () => {
       const url = els.webLinkInput.value.trim();
@@ -3370,7 +3946,9 @@
   if (state.expression === "sleepy") setMood("happy");
 
   // Boot
+  state.messages = state.messages.filter((m) => !m.pending);
   applySettingsToDOM();
+  renderLinkUI();
   renderCharacterUI();
   renderAllMessages();
   saveState();
