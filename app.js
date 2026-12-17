@@ -597,8 +597,11 @@
       aiModel: "llama3.2",
       aiKey: "",
       linkServer: "",
-      linkFallback: false,
-      linkAutoRead: true
+      linkFallback: null,
+      linkLocalHelper: null,
+      linkReaderUrl: "",
+      linkAutoRead: true,
+      linkToken: ""
     },
     links: [],
     activeLinkId: null,
@@ -942,8 +945,10 @@
     if (aiEls.key) aiEls.key.value = state.settings.aiKey || "";
     const lsv = document.getElementById("settingLinkServer");
     if (lsv) lsv.value = state.settings.linkServer || "";
+    const ltk = document.getElementById("settingLinkToken");
+    if (ltk) ltk.value = state.settings.linkToken || "";
     const lfb = document.getElementById("settingLinkFallback");
-    if (lfb) lfb.checked = !!state.settings.linkFallback;
+    if (lfb) lfb.checked = useFallback();
     const lar = document.getElementById("settingLinkAutoRead");
     if (lar) lar.checked = state.settings.linkAutoRead !== false;
 
@@ -2298,21 +2303,39 @@
     return `\n\nSources: ${parts.join(" · ")}`;
   }
 
-  async function resolveLinkServer() {
-    const cands = [];
+  function isHostedPage() {
+    return /^https:$/.test(window.location.protocol) && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname);
+  }
+
+  // The public reader is on by default for hosted pages (no helper can be assumed), off when running locally.
+  function useFallback() {
+    const v = state.settings.linkFallback;
+    return v === null || v === undefined ? isHostedPage() : !!v;
+  }
+
+  let linkServerMissAt = 0;
+  async function resolveLinkServer(force = false) {
+    const hosted = isHostedPage();
     const typed = String(state.settings.linkServer || "").trim().replace(/\/$/, "");
+    const cands = [];
     if (typed) cands.push(typed);
-    if (/^https?:/.test(window.location.protocol)) cands.push(window.location.origin);
-    cands.push("http://localhost:8787", "http://127.0.0.1:8787");
+    if (!hosted && /^https?:/.test(window.location.protocol)) cands.push(window.location.origin);
+    // Probing the visitor's own computer can trigger a browser permission prompt, so hosted pages only do it on request.
+    if (!hosted || force || state.settings.linkLocalHelper) cands.push("http://localhost:8787", "http://127.0.0.1:8787");
     const uniq = [...new Set(cands)];
+    if (!uniq.length) return null;
     if (linkServerCache && uniq.includes(linkServerCache)) return linkServerCache;
-    for (const c of uniq) {
-      if (await LB.probeServer(c)) {
-        linkServerCache = c;
-        return c;
-      }
+    if (!force && Date.now() - linkServerMissAt < 60000) return null;
+    const results = await Promise.all(uniq.map((c) => LB.probeServer(c, c === typed ? 9000 : 1500)));
+    const idx = results.findIndex(Boolean);
+    if (idx >= 0) {
+      linkServerCache = uniq[idx];
+      linkServerMissAt = 0;
+      if (/localhost|127\.0\.0\.1/.test(uniq[idx]) && hosted) state.settings.linkLocalHelper = true;
+      return linkServerCache;
     }
     linkServerCache = null;
+    linkServerMissAt = Date.now();
     return null;
   }
 
@@ -2395,16 +2418,16 @@
     const base = await resolveLinkServer();
     if (base) {
       try {
-        doc = await LB.readViaServer(base, url, { refresh });
+        doc = await LB.readViaServer(base, url, { refresh, token: state.settings.linkToken || "" });
       } catch (e) {
         lastErr = e;
         if (e.code === "NO_SERVER") linkServerCache = null;
       }
     }
-    if (!doc && state.settings.linkFallback) {
+    if (!doc && useFallback()) {
       onStage("Using the public reader...");
       try {
-        doc = await LB.readViaPublicReader(url);
+        doc = await LB.readViaPublicReader(url, { endpoint: state.settings.linkReaderUrl || undefined });
       } catch (e) {
         lastErr = lastErr || e;
       }
@@ -2418,7 +2441,7 @@
     }
     if (!doc) {
       const err = lastErr || new Error("Could not read that link.");
-      if (!base && !state.settings.linkFallback) err.code = "NO_SERVER";
+      if (!base && !useFallback()) err.code = "NO_SERVER";
       throw err;
     }
     onStage("Understanding it...");
@@ -2593,6 +2616,10 @@
   function linkFailText(err, url) {
     const lead = linkLine("fail");
     if (err && err.code === "NO_SERVER") {
+      const hosted = /^https:/.test(window.location.protocol) && !/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname);
+      if (hosted) {
+        return `${lead}\n\nBrowsers can't open most websites directly, so I use a small helper for that and I can't find it. Run it on your computer (npm start), or put its address in Settings, AI & Personality, Link Mind. You can also turn on the public reader there.`;
+      }
       return `${lead}\n\nBrowsers can't open most websites directly, so I use a small helper for that and it isn't running. Start it with \`npm install\` then \`npm start\` in my folder and open http://localhost:8787 (see the README). You can also turn on the public reader in Settings, AI & Personality, Link Mind.`;
     }
     return `${lead}\n\n${err && err.message ? err.message : "Something went wrong."} (${linkHost(url)})`;
@@ -3721,6 +3748,13 @@
       saveState();
     });
   }
+  const linkTokenInput = document.getElementById("settingLinkToken");
+  if (linkTokenInput) {
+    linkTokenInput.addEventListener("change", () => {
+      state.settings.linkToken = linkTokenInput.value.trim();
+      saveState();
+    });
+  }
   const linkFallbackInput = document.getElementById("settingLinkFallback");
   if (linkFallbackInput) {
     linkFallbackInput.addEventListener("change", () => {
@@ -3741,11 +3775,14 @@
       const status = document.getElementById("linkServerStatus");
       if (status) status.textContent = "Looking for the helper...";
       linkServerCache = null;
-      const base = await resolveLinkServer();
+      const base = await resolveLinkServer(true);
+      if (base) saveState();
       if (status) {
         status.textContent = base
           ? `Connected! Link Mind helper found at ${base}.`
-          : "Helper not found. In Aoi's folder run: npm install, then npm start, and open http://localhost:8787.";
+          : useFallback()
+            ? "No helper found, which is fine: I will read links through the public reader instead."
+            : "Helper not found. In Aoi's folder run: npm install, then npm start, and open http://localhost:8787.";
       }
     });
   }
@@ -3841,7 +3878,7 @@
 
   if (els.exportBrainBtn) {
     els.exportBrainBtn.addEventListener("click", () => {
-      const exportable = { ...state, settings: { ...state.settings, aiKey: "" } };
+      const exportable = { ...state, settings: { ...state.settings, aiKey: "", linkToken: "" } };
       const blob = new Blob([JSON.stringify(exportable, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");

@@ -647,6 +647,12 @@
   /* ---------------- reading (client) ---------------- */
   function normalizeDoc(raw) {
     const d = Object.assign({ kind: 'article', title: '', text: '', segments: [], headings: [], chapters: [], notes: [] }, raw);
+    if (!d.headings.length && d.text) {
+      d.text.split('\n').forEach((line) => {
+        const m = line.match(/^(#{1,6})\s+(.+)$/);
+        if (m && d.headings.length < 80) d.headings.push({ level: m[1].length, text: m[2].trim() });
+      });
+    }
     d.id = docId(d.finalUrl || d.url);
     d.wordCount = d.wordCount || countWords(d.text);
     d.title = (d.title || '').trim() || d.siteName || d.url;
@@ -658,7 +664,7 @@
     try {
       res = await fetch(base.replace(/\/$/, '') + '/api/read', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: Object.assign({ 'content-type': 'application/json' }, opts.token ? { 'x-aoi-token': opts.token } : {}),
         body: JSON.stringify({ url, refresh: !!opts.refresh }),
         signal: opts.signal
       });
@@ -696,25 +702,142 @@
     }
   }
 
-  async function readViaPublicReader(url, opts = {}) {
-    const res = await fetch('https://r.jina.ai/' + url, { headers: { Accept: 'application/json', 'X-Return-Format': 'markdown' }, signal: opts.signal });
-    if (!res.ok) throw new Error(`Public reader answered HTTP ${res.status}.`);
+  /* ---- public reader (r.jina.ai style): no server needed, works from a static site ---- */
+  const READER_NOISE = /^(skip to (?:main )?content|menu|search|sign in|log in|subscribe|share|cookies?|accept (?:all )?cookies|privacy policy|terms of (?:use|service)|advertisement|sponsored)\b/i;
+
+  function cleanReaderMarkdown(md) {
+    let t = String(md || '').replace(/\r/g, '');
+    t = t.replace(/!\[[^\]]*\]\((?:[^)(]|\([^)]*\))*\)/g, '');
+    t = t.replace(/\[([^\]]*)\]\((?:[^)(]|\([^)]*\))*\)/g, '$1');
+    t = t.replace(/<https?:[^>]+>/g, '');
+    t = t.replace(/^(.{2,100})\n={3,}\s*$/gm, '# $1').replace(/^(.{2,100})\n-{3,}\s*$/gm, '## $1');
+    const lines = t.split('\n');
+    const out = [];
+    let run = [];
+    const flushRun = () => {
+      if (run.length < 4) out.push(...run);
+      run = [];
+    };
+    for (const line of lines) {
+      const s = line.trim();
+      const shortBullet = /^[*\-+•]\s+\S/.test(s) && s.replace(/^[*\-+•]\s+/, '').split(/\s+/).length <= 3 && !/[.!?]$/.test(s);
+      if (shortBullet) {
+        run.push(line.replace(/\s+$/, ''));
+        continue;
+      }
+      flushRun();
+      if (/^[*\-+•]?\s*$/.test(s)) {
+        out.push('');
+        continue;
+      }
+      if (READER_NOISE.test(s) && s.length < 80) continue;
+      out.push(line.replace(/\s+$/, ''));
+    }
+    flushRun();
+    return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  function readerError(message, code) {
+    const err = new Error(message);
+    err.code = code || 'READER_FAILED';
+    return err;
+  }
+
+  function parseReaderResponse(body, contentType, url) {
     let title = '';
     let content = '';
-    const ct = res.headers.get('content-type') || '';
-    if (ct.includes('json')) {
-      const j = await res.json();
+    let published = '';
+    let description = '';
+    let finalUrl = url;
+    if (/json/i.test(contentType) || /^\s*\{/.test(body)) {
+      let j;
+      try {
+        j = JSON.parse(body);
+      } catch {
+        throw readerError('The public reader sent something I could not understand.');
+      }
+      if (j.code && j.code >= 400) throw readerError(j.readableMessage || j.message || `The public reader could not open that page (${j.code}).`);
       const d = j.data || j;
       title = d.title || '';
       content = d.content || '';
+      published = d.publishedTime || '';
+      description = d.description || '';
+      finalUrl = d.url || url;
     } else {
-      const body = await res.text();
       title = (body.match(/^Title:\s*(.+)$/m) || [])[1] || '';
-      content = body.split(/Markdown Content:\s*/)[1] || body;
+      published = (body.match(/^Published Time:\s*(.+)$/m) || [])[1] || '';
+      finalUrl = (body.match(/^URL Source:\s*(.+)$/m) || [])[1] || url;
+      const parts = body.split(/^Markdown Content:\s*$/m);
+      content = parts.length > 1 ? parts.slice(1).join('\n') : body;
     }
-    content = content.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').trim();
-    if (!content || content.length < 40) throw new Error('The public reader returned no readable text.');
-    return normalizeDoc({ url, finalUrl: url, kind: 'article', title, siteName: new URL(url).hostname.replace(/^www\./, ''), text: content, notes: ['Read through a public reader service.'], method: 'public-reader' });
+    const warn = (content.slice(0, 700) + '\n' + (body.slice(0, 700))).match(/^Warning:\s*(.+)$/m);
+    const errCode = warn && warn[1].match(/error (\d{3})/i);
+    if (warn && errCode && content.replace(/^Warning:.*$/gm, '').trim().length < 400) {
+      throw readerError(`The page answered with an error (${errCode[1]}), so there was nothing to read.`, 'READER_PAGE_ERROR');
+    }
+    content = cleanReaderMarkdown(content.replace(/^Warning:.*$/gm, ''));
+    if (!content || countWords(content) < 15) throw readerError('The public reader returned no readable text. The page may need a login or JavaScript.', 'READER_EMPTY');
+
+    const host = (() => {
+      try {
+        return new URL(url).hostname.replace(/^www\./, '');
+      } catch {
+        return '';
+      }
+    })();
+    const yt = String(url).match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/);
+    const notes = [`I read this through a public reader (r.jina.ai), so the link was sent to that service.`];
+    let kind = 'article';
+    if (/\.pdf($|\?)/i.test(url)) kind = 'pdf';
+    if (yt) {
+      kind = 'video';
+      notes.push('The public reader cannot get video transcripts, so this is based on the video page text (title and description), not what is said in the video.');
+    }
+    return normalizeDoc({
+      url,
+      finalUrl,
+      kind,
+      platform: yt ? 'youtube' : '',
+      videoId: yt ? yt[1] : '',
+      title: title.trim(),
+      siteName: yt ? 'YouTube' : host,
+      published,
+      description,
+      text: content,
+      notes,
+      method: 'public-reader'
+    });
+  }
+
+  async function readViaPublicReader(url, opts = {}) {
+    const endpoint = opts.endpoint || 'https://r.jina.ai/';
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), opts.timeoutMs || 45000);
+    if (opts.signal) opts.signal.addEventListener('abort', () => controller.abort());
+    try {
+      let res;
+      try {
+        res = await fetch(endpoint + url, { headers: { Accept: 'application/json' }, signal: controller.signal });
+      } catch (e) {
+        if (controller.signal.aborted) throw readerError('The public reader took too long to answer.', 'READER_TIMEOUT');
+        res = await fetch(endpoint + url, { signal: controller.signal });
+      }
+      if (res.status === 429) throw readerError('The public reader is busy right now (rate limit). Please try again in a minute.', 'READER_BUSY');
+      if (res.status === 401 || res.status === 402 || res.status === 403) {
+        const t = await res.text().catch(() => '');
+        if (/captcha|blocked|forbidden|denied/i.test(t) || res.status !== 403) throw readerError('The public reader refused that page (it may be blocking automated readers).', 'READER_BLOCKED');
+      }
+      if (!res.ok && res.status >= 500) throw readerError(`The public reader is having problems right now (HTTP ${res.status}).`, 'READER_DOWN');
+      const body = await res.text();
+      if (!res.ok && !body.trim()) throw readerError(`The public reader answered HTTP ${res.status}.`);
+      return parseReaderResponse(body, res.headers.get('content-type') || '', url);
+    } catch (err) {
+      if (err && err.code) throw err;
+      if (controller.signal.aborted) throw readerError('The public reader took too long to answer.', 'READER_TIMEOUT');
+      throw readerError('I could not reach the public reader. Check your internet connection.', 'READER_OFFLINE');
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /* ---------------- library storage (IndexedDB, memory fallback) ---------------- */
@@ -778,6 +901,6 @@
     chunkDoc, buildIndex, search, summarize, keyPoints, keyTerms, outline, answerExtractive,
     detectIntent, refersToLink, shouldAskLink,
     describeDoc, sourceLine, groundedSystem, planSections, mapMessages, reduceMessages, directMessages, MODE_TEXT,
-    normalizeDoc, readViaServer, probeServer, readViaPublicReader, createStore
+    normalizeDoc, readViaServer, probeServer, readViaPublicReader, parseReaderResponse, cleanReaderMarkdown, createStore
   };
 });

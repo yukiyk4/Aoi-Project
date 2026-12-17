@@ -419,13 +419,14 @@
             <input id="settingLinkServer" type="url" placeholder="Helper address (auto-detected)" class="flex-1 surface-card rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-rose-400/70 transition-all" />
             <button id="testLinkServerBtn" type="button" class="ui-btn px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-rose-500 hover:bg-rose-600 shrink-0">Test</button>
           </div>
-          <div id="linkServerStatus" class="text-[11px] text-[var(--text-muted)]">Start the helper with <code>npm start</code>, then open http://localhost:8787.</div>
+          <input id="settingLinkToken" type="password" autocomplete="off" placeholder="Helper access token (only if your helper needs one)" class="w-full surface-card rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-rose-400/70 transition-all" />
+          <div id="linkServerStatus" class="text-[11px] text-[var(--text-muted)]">No helper needed: the public reader below works on its own. For YouTube transcripts, run the helper (<code>npm start</code>) and press Test.</div>
           <div class="flex items-center justify-between gap-3">
             <span class="text-xs font-semibold">Read links automatically when I paste them</span>
             <label class="switch"><input type="checkbox" id="settingLinkAutoRead" /><span class="slider"></span></label>
           </div>
           <div class="flex items-center justify-between gap-3">
-            <span class="text-xs"><span class="font-semibold">Use a public reader if the helper is off</span><br /><span class="text-[11px] text-[var(--text-muted)]">Sends the link to r.jina.ai</span></span>
+            <span class="text-xs"><span class="font-semibold">Use the public reader when no helper is running</span><br /><span class="text-[11px] text-[var(--text-muted)]">Sends the link to r.jina.ai. Reads articles and PDFs; videos only by title and description.</span></span>
             <label class="switch"><input type="checkbox" id="settingLinkFallback" /><span class="slider"></span></label>
           </div>
           <div id="linkLibraryList" class="space-y-2"></div>
